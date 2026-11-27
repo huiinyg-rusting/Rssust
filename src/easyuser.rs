@@ -545,6 +545,18 @@ pub fn truncate(s: &str, n: usize) -> String {
     out
 }
 
+/// 过滤 XML 1.0 不允许的字符（如上游正文偶发的 \x05 / \x1E 控制字符），避免 RSS 变成非法 XML
+pub fn sanitize_xml_text(s: &str) -> String {
+    s.chars()
+        .filter(|c| {
+            matches!(c, '\t' | '\n' | '\r')
+                || ('\u{20}'..='\u{D7FF}').contains(c)
+                || ('\u{E000}'..='\u{FFFD}').contains(c)
+                || ('\u{10000}'..='\u{10FFFF}').contains(c)
+        })
+        .collect()
+}
+
 pub fn resolve_url(href: &str, base: &str) -> String {
     if href.starts_with("http") {
         return href.to_string();
@@ -576,4 +588,18 @@ pub fn resolve_url(href: &str, base: &str) -> String {
         }
     }
     format!("{}://{}/{}", scheme, host, segs.join("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sanitize_xml_text() {
+        assert_eq!(
+            sanitize_xml_text("2025-\u{5}2026年\tOK\n"),
+            "2025-2026年\tOK\n"
+        );
+        assert_eq!(sanitize_xml_text("正常文本😀"), "正常文本😀");
+    }
 }

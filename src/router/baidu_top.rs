@@ -15,6 +15,31 @@ fn tab_title(tab: &str) -> String {
     }
 }
 
+/* 百度热搜内嵌 JSON 偶发夹带 \- 这类非法转义，serde_json 会直接报 "invalid escape"。
+解析前剔除后面不是合法转义字符的反斜杠；合法转义 \" \\ \/ \b \f \n \r \t \u 原样保留 */
+fn sanitize_json_escapes(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\\' && i + 1 < chars.len() {
+            let next = chars[i + 1];
+            if "\\/\"bfnrtu".contains(next) {
+                out.push('\\');
+                out.push(next);
+                i += 2;
+                continue;
+            }
+            /* 非法转义：只丢反斜杠，保留后面的字符 */
+            i += 1;
+            continue;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
 pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
     let tab = para.get("tab").map(|s| s.as_str()).unwrap_or("realtime");
     if !VALID_TABS.contains(&tab) {
@@ -31,7 +56,8 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
     let caps = re
         .captures(&body)
         .ok_or_else(|| anyhow!(HttpError::bad_gateway("百度热搜页面未找到数据")))?;
-    let json: Value = serde_json::from_str(caps.get(1).unwrap().as_str())?;
+    let raw_json = sanitize_json_escapes(caps.get(1).unwrap().as_str());
+    let json: Value = serde_json::from_str(&raw_json)?;
     let cards = json
         .pointer("/data/cards")
         .and_then(|v| v.as_array())
@@ -86,4 +112,21 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
         .items(item_vec)
         .build();
     Ok(channel.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sanitize_json_escapes() {
+        assert_eq!(
+            sanitize_json_escapes(r#"{"a":"x\-y","b":"\\-","c":"\n"}"#),
+            r#"{"a":"x-y","b":"\\-","c":"\n"}"#
+        );
+        assert_eq!(
+            serde_json::from_str::<Value>(&sanitize_json_escapes(r#"{"a":"x\-y"}"#)).is_ok(),
+            true
+        );
+    }
 }

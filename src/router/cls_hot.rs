@@ -99,11 +99,11 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
         };
 
         let rss_item = ItemBuilder::default()
-            .title(Some(title.to_string()))
+            .title(Some(sanitize_xml_text(title)))
             .link(link)
             .pub_date(pub_date)
-            .description(Some(description))
-            .author(Some(author))
+            .description(Some(sanitize_xml_text(&description)))
+            .author(Some(sanitize_xml_text(&author)))
             .build();
         item_vec.push(rss_item);
     }

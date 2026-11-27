@@ -277,6 +277,12 @@ fetch_reqwest_get_with_retry("https://api.example.com/data", &[("User-Agent", UA
 
 将字符串截断到最多 `n` 个字符（按 `char` 计数，避免截断多字节 UTF-8），超出部分以单个省略号 `…` 结尾。
 
+### sanitize_xml_text()
+
+**签名**: `pub fn sanitize_xml_text(s: &str) -> String`
+
+过滤 XML 1.0 不允许的字符（如上游正文偶发的 `\x05` / `\x1E` 控制字符），避免生成的 RSS 无法被 XML 解析器读取。制表、换行、回车及合法 Unicode 字符保留。
+
 ---
 
 ## 开发者提示
