@@ -3,6 +3,7 @@
 - [cookie](official/cookie.md)
 - [easyuser_cn](official/easyuser_cn.md)
 - [env_token](official/env_token.md)
+- [ffi_cn](official/ffi_cn.md)
 - [guide_cn](official/guide_cn.md)
 - [guide_en](official/guide_en.md)
 - [new_router_cn](official/new_router_cn.md)
@@ -13,6 +14,7 @@
 
 # 路由
 - [acfun_rank](acfun_rank.md)
+- [anthropic_news](anthropic_news.md)
 - [apnews_topics](apnews_topics.md)
 - [baidu_top](baidu_top.md)
 - [bilibili_audio_rank](bilibili_audio_rank.md)

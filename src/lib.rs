@@ -475,3 +475,85 @@ pub mod connect {
         }
     }
 }
+
+pub mod extern_bindings {
+    use crate::{
+        easyuser::{HttpError, cstring_to_string, string_to_cstring},
+        request_rules,
+    };
+    use std::collections::HashMap;
+    use std::ffi::{CString, c_char};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::sync::OnceLock;
+    use tokio::runtime::Runtime;
+
+    #[repr(C)]
+    pub struct Report {
+        pub status: i32,
+        pub message: *mut c_char,
+    }
+
+    fn ffi_runtime() -> &'static Runtime {
+        static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+        RUNTIME.get_or_init(|| Runtime::new().expect("failed to create FFI Tokio runtime"))
+    }
+
+    fn request_from_ffi_impl(ptr: *const c_char) -> Report {
+        let get_link = cstring_to_string(ptr);
+        let (path, params) = if let Some((before, after)) = get_link.split_once('?') {
+            (
+                before.to_string(),
+                crate::easyuser::params_to_hashmap(after),
+            )
+        } else {
+            (get_link.to_string(), HashMap::new())
+        };
+        let result = ffi_runtime().block_on(request_rules::request_rules(&path, params));
+        match result {
+            Ok(result) => Report {
+                status: 200,
+                message: string_to_cstring(&result, false),
+            },
+            Err(e) => Report {
+                status: e
+                    .downcast_ref::<HttpError>()
+                    .map_or(500, |http_error| http_error.status as i32),
+                message: string_to_cstring(
+                    &e.downcast_ref::<HttpError>().map_or_else(
+                        || format!("Internal Server Error: {}", e),
+                        |http_error| http_error.message.clone(),
+                    ),
+                    false,
+                ),
+            },
+        }
+    }
+
+    fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+        if let Some(message) = payload.downcast_ref::<&str>() {
+            format!("Internal Server Error: panic: {}", message)
+        } else if let Some(message) = payload.downcast_ref::<String>() {
+            format!("Internal Server Error: panic: {}", message)
+        } else {
+            "Internal Server Error: panic".to_string()
+        }
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn request_from_ffi(ptr: *const c_char) -> Report {
+        match catch_unwind(AssertUnwindSafe(|| request_from_ffi_impl(ptr))) {
+            Ok(report) => report,
+            Err(payload) => Report {
+                status: 500,
+                message: string_to_cstring(&panic_message(payload.as_ref()), false),
+            },
+        }
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn free_report_message(ptr: *mut c_char) {
+        if !ptr.is_null() {
+            unsafe { drop(CString::from_raw(ptr)) };
+        }
+    }
+}

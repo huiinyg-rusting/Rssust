@@ -246,6 +246,8 @@
     OpenAI Research Articles (filtered from official RSS by category=Research)
 
 #### Other
+- [anthropic_news](../anthropic_news.md)
+    Anthropic 官方新闻列表，页面服务端渲染直接提供标题、摘要与日期，无官方 RSS
 - [cas_research](../cas_research.md)
     中国科学院科研进展列表（服务端渲染 HTML，无官方 RSS，robots.txt 不存在视为允许；pubDate 取链接文件名 tYYYYMMDD 中的发布日期）
 - [cls_newsflash](../cls_newsflash.md)

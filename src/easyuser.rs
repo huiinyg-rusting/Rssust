@@ -2,6 +2,7 @@ use anyhow::{Error, Result, anyhow};
 use chrono::{DateTime, TimeZone};
 use chrono::{Datelike, Local, NaiveDate, NaiveDateTime};
 use serde_json::Value;
+use std::ffi::{CStr, CString, c_char};
 use std::fs;
 use std::result::Result::Ok;
 use std::sync::OnceLock;
@@ -590,6 +591,26 @@ pub fn resolve_url(href: &str, base: &str) -> String {
     format!("{}://{}/{}", scheme, host, segs.join("/"))
 }
 
+pub fn string_to_cstring(s: &str, allow_empty: bool) -> *mut c_char {
+    if !allow_empty && s.is_empty() {
+        return CString::new("Internal Server Error").unwrap().into_raw();
+    }
+    match CString::new(s) {
+        Ok(value) => value.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+pub fn cstring_to_string(ptr: *const c_char) -> String {
+    if ptr.is_null() {
+        return String::new();
+    }
+    let string = unsafe { CStr::from_ptr(ptr) }
+        .to_string_lossy()
+        .into_owned();
+    string
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -601,5 +622,14 @@ mod tests {
             "2025-2026年\tOK\n"
         );
         assert_eq!(sanitize_xml_text("正常文本😀"), "正常文本😀");
+    }
+
+    #[test]
+    fn test_cstring_round_trip() {
+        let ptr = string_to_cstring("中文", true);
+        assert!(!ptr.is_null());
+        assert_eq!(cstring_to_string(ptr), "中文");
+        unsafe { drop(CString::from_raw(ptr)) };
+        assert_eq!(cstring_to_string(std::ptr::null_mut()), "");
     }
 }

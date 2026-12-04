@@ -33,6 +33,9 @@ docs = ["dep:mdbook"]
 cookie = ["dep:cookie-scoop"]
 scripts = ["dep:rhai"]
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

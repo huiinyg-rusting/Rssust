@@ -9,6 +9,7 @@ Rssust是一个使用Rust语言做的**信息聚合转换软件**，希望让每
 
 如果你想自己做一个路由可以点这里：[路由制作指南——中文](new_router_cn.md)
 不想写 Rust 的话，可以用 rhai 脚本写路由：[脚本路由说明](script_route_cn.md)
+需要从 C/C++ 等语言调用 Rssust 路由时，也可以使用 C ABI：[FFI 调用说明](ffi_cn.md)。
 这里是目前服务器支持的ROUTERS,你的左侧Router一栏都是，但这里有一些分类[ROUTERS](routes.md)
 ## 对于一般用户使用：
 ### 安装：
