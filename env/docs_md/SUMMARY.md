@@ -4,6 +4,7 @@
 - [easyuser_cn](official/easyuser_cn.md)
 - [env_token](official/env_token.md)
 - [ffi_cn](official/ffi_cn.md)
+- [ffi_en](official/ffi_en.md)
 - [guide_cn](official/guide_cn.md)
 - [guide_en](official/guide_en.md)
 - [new_router_cn](official/new_router_cn.md)

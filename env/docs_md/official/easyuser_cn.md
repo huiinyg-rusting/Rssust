@@ -12,9 +12,9 @@
 
 ## 爬虫类
 
-> **异步**：项目已迁移到 `tokio` 异步运行时，以下 fetch 函数均为 `async fn`，调用时必须加 `.await`，例如 `fetch_reqwest_get(&url).await?`。所有 fetch 函数共享一个全局 `reqwest::Client`（`OnceLock` 懒加载），复用连接池，不会每次新建。
+> **异步**：项目已迁移到 `tokio` 异步运行时，以下 fetch 函数均为 `async fn`，调用时必须加 `.await`，例如 `fetch_reqwest_get(&url).await?`。`fetch_reqwest_*` 函数共享一个全局 `reqwest::Client`（`OnceLock` 懒加载）并复用连接池；`fetch_browser_get*` 则使用 `curl-impersonate-cli`。
 >
-> **缓存**：对在 `config.toml` 的 `routes.rate_limit` 中配置了间隔的路由，GET/POST 各变体会自动走 `rate_limit` 模块缓存——间隔内重复请求直接复用缓存、不再请求上游；解析报错时自动清理缓存。
+> **缓存**：对在 `config.toml` 的 `routes.rate_limit` 中配置了间隔的路由，`fetch_reqwest_get()`、`fetch_reqwest_get_with_headers()` 和 `fetch_reqwest_post_json_with_headers()` 会在缓存间隔内复用上游响应。其他 POST helper 不会自动缓存。路由处理失败时，路由级缓存会清理。
 >
 > **浏览器指纹**：另有 `fetch_browser_get*` 系列（基于 curl-impersonate-cli）用于绕过 Cloudflare 等按 TLS 指纹反爬的站点，见下文。
 
@@ -73,7 +73,7 @@ fetch_reqwest_get_with_retry("https://api.example.com/data", &[("User-Agent", UA
 
 **签名**: `pub async fn fetch_reqwest_post_json_with_headers(url: &str, json_body: &str, headers: &[(&str, &str)]) -> Result<String, Error>`
 
-发送 Content-Type 为 `application/json` 的 POST 请求，并携带自定义 Headers。
+发送 Content-Type 为 `application/json` 的 POST 请求，并携带自定义 Headers。若当前路由配置了 `routes.rate_limit`，此函数也会缓存响应；缓存键由 URL 与 Headers 生成。
 
 ### client_with_cookie()
 
@@ -282,6 +282,14 @@ fetch_reqwest_get_with_retry("https://api.example.com/data", &[("User-Agent", UA
 **签名**: `pub fn sanitize_xml_text(s: &str) -> String`
 
 过滤 XML 1.0 不允许的字符（如上游正文偶发的 `\x05` / `\x1E` 控制字符），避免生成的 RSS 无法被 XML 解析器读取。制表、换行、回车及合法 Unicode 字符保留。
+
+### FFI 字符串转换辅助函数
+
+`string_to_cstring(s: &str, allow_empty: bool) -> *mut c_char` 将 Rust 字符串分配为 NUL 结尾的 C 字符串，供 C ABI 返回值使用。`allow_empty` 为 `false` 且输入为空时，返回 `"Internal Server Error"`；输入含内嵌 NUL 字符时返回空指针。非空返回指针由 Rust 分配，调用方必须交给对应的 Rust 释放函数；不要使用 C/C++ 的 `free` 或 `delete`。
+
+`cstring_to_string(ptr: *const c_char) -> String` 将有效的 NUL 结尾 C 字符串复制为 Rust `String`，不会释放或修改输入内存。空指针会转换为空字符串。传入非空指针时，调用方必须保证它指向可读且以 NUL 结尾的有效 C 字符串。
+
+一般路由开发无需直接调用这两个函数；C/C++ 接口及其内存所有权约定见 [FFI 调用说明](ffi_cn.md)。
 
 ---
 

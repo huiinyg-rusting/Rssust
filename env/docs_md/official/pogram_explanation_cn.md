@@ -59,6 +59,28 @@ env/
 └── rssust            # 编译后的二进制
 ```
 
+# 库与 FFI
+
+`Cargo.toml` 将同一个 crate 构建为 `rlib` 和 `cdylib`：
+
+- `rlib` 用于 Rust 二进制和其他 Rust crate 链接。
+- `cdylib` 用于 C ABI 动态库。Linux 下通常生成 `target/release/librssust.so`，可由 C/C++ 等语言加载。
+
+FFI 导出位于 `src/lib.rs` 的 `extern_bindings` 模块：
+
+- `request_from_ffi(const char *request)` 同步执行路由请求，输入为借用的 NUL 结尾 UTF-8 字符串，格式为 `/路由名?key=value`。
+- 返回 `Report { status: i32, message: *mut c_char }`。成功时状态码为 200；路由错误使用对应的 HTTP 状态码（如未注册路由为 404），其他错误或 panic 返回 500。
+- `message` 由 Rust 分配，必须且只能调用一次 `free_report_message()` 释放；不能用 C/C++ 的 `free` 或 `delete`。输入字符串仍由调用方管理。
+- FFI 边界使用 `catch_unwind` 捕获可展开的 panic，并返回 500。进程中止或其他无法展开的故障不在此保障范围内。
+
+从仓库根目录构建动态库：
+
+```sh
+cargo build --release --lib
+```
+
+完整的 C/C++ 声明、示例和所有权说明见 [FFI 调用说明](ffi_cn.md)。
+
 # crawler 模块 — 已移除
 
 > **注意**：早期的 `crawler` 模块（Obscura 无头浏览器实例与 Cookie 生命周期管理）已从 `src/lib.rs` 完全移除，当前代码中已不存在（包括注释掉的旧实现）。
@@ -87,6 +109,7 @@ env/
 5. 获取 `Semaphore` 许可后，用 `tokio::spawn` 将请求任务调度到 worker 线程，调用 `root_rules(path, params).await` 获取响应
 6. 根据 `ShowToUser` 枚举类型构建 HTTP 响应：
    - `ShowToUser::Html` → `Content-Type: text/html`
+   - `ShowToUser::Json` → `Content-Type: application/json`
    - `ShowToUser::Rss` → `Content-Type: application/xml`
    - `ShowToUser::File` → 对应的 MIME 类型（css/js/svg/png 等）
 7. 写回 TCP 流；keep-alive 下循环读取下一个请求（`buf.drain(..head_len)` 复用缓冲）
@@ -122,12 +145,14 @@ env/
 ```rust
 pub enum ShowToUser {
     Html { res: Result<String, Error> },
+    Json { res: Result<String, Error> },
     Rss { res: Result<String, Error> },
-    File { res: Result<String, Error>, content_type: String },
+    File { res: Result<Vec<u8>, Error>, content_type: String },
 }
 ```
 
 - `Html` — 返回 HTML 页面（首页、文档页面、错误页面）
+- `Json` — 返回 JSON 数据（如 `/status`）
 - `Rss` — 返回 RSS XML（路由器的输出）
 - `File` — 返回静态文件（CSS/JS/图片/字体等）
 
@@ -146,12 +171,14 @@ pub enum ShowToUser {
 ```rust
 pub enum ShowToUser {
     Html { res: Result<String, Error> },
+    Json { res: Result<String, Error> },
     Rss { res: Result<String, Error> },
-    File { res: Result<String, Error>, content_type: String },
+    File { res: Result<Vec<u8>, Error>, content_type: String },
 }
 ```
 
 - `Html` — 返回 HTML 页面
+- `Json` — 返回 JSON 数据
 - `Rss` — 返回 RSS XML
 - `File` — 返回静态文件
 
@@ -168,7 +195,7 @@ pub enum ShowToUser {
 | `"/"` | `show_index_doc()` | `ShowToUser::Html` |
 | `"/favicon.ico"` | `serve_static("/index/favicon.ico")` | `ShowToUser::File` |
 | 以 `"/docs/"` 或 `"/index/"` 开头 | `serve_static(path)` | `ShowToUser::Html` 或 `ShowToUser::File` |
-| `"/status"` | 内联拼接 JSON：`{"status":"ok","uptime_secs":...,"routes":ROUTE_COUNT,"cache_entries":...,"requests":...,"failures":...}`。**默认关闭**：未在 `config.toml` 的 `[server]` 设置 `status_route = true` 时返回 404 | `ShowToUser::Html` |
+| `"/status"` | 内联生成 JSON：`{"status":"ok","uptime_secs":...,"routes":ROUTE_COUNT,"cache_entries":...,"requests":...,"failures":...,"every_requests":...}`。**默认关闭**：未在 `config.toml` 的 `[server]` 设置 `status_route = true` 时返回 404 | `ShowToUser::Json` |
 | 其他 | `request_rules()` | `ShowToUser::Rss` 或 `Html(错误)` |
 
 ### request_rules()
