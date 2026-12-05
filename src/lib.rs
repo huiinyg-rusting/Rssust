@@ -22,8 +22,7 @@ pub mod connect {
     use std::sync::OnceLock;
     use std::time::Duration;
     use tokio::fs;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpStream;
+    use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
     use tokio::sync::Semaphore;
     use tracing::{debug, info, warn};
 
@@ -41,9 +40,12 @@ pub mod connect {
         })
     }
 
-    /* 每个 TCP 连接的处理循环：读请求头 → 解析 URL/参数 → 限流 → 分发(root_rules) → 渲染 → 写回。
+    /* 每个连接的处理循环（TCP 或 AF_UNIX 均可）：读请求头 → 解析 URL/参数 → 限流 → 分发(root_rules) → 渲染 → 写回。
     keep-alive 时循环处理同一连接上的下一个请求 */
-    pub async fn handle_connection(mut stream: TcpStream) {
+    pub async fn handle_connection<S>(mut stream: S)
+    where
+        S: AsyncRead + AsyncWrite + Unpin,
+    {
         let mut buf: Vec<u8> = Vec::with_capacity(1024);
         loop {
             let head_len = match read_head(&mut stream, &mut buf).await {
@@ -195,10 +197,10 @@ pub mod connect {
     }
 
     ///读取完整请求头（到 `\r\n\r\n`）。返回 `Ok(None)` 表示对端干净关闭，`Ok(Some(len))` 为完整头部长度。
-    async fn read_head(
-        stream: &mut TcpStream,
-        buf: &mut Vec<u8>,
-    ) -> std::io::Result<Option<usize>> {
+    async fn read_head<S>(stream: &mut S, buf: &mut Vec<u8>) -> std::io::Result<Option<usize>>
+    where
+        S: AsyncRead + Unpin,
+    {
         loop {
             if let Some(pos) = find_head_end(buf) {
                 return Ok(Some(pos + 4));
@@ -328,13 +330,16 @@ pub mod connect {
         }
     }
 
-    async fn write_response(
-        stream: &mut TcpStream,
+    async fn write_response<S>(
+        stream: &mut S,
         status: u16,
         content_type: &str,
         body: &[u8],
         keep_alive: bool,
-    ) -> std::io::Result<()> {
+    ) -> std::io::Result<()>
+    where
+        S: AsyncWrite + Unpin,
+    {
         let connection = if keep_alive { "keep-alive" } else { "close" };
         let head = format!(
             "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {}\r\n\r\n",

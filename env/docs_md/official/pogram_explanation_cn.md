@@ -11,7 +11,7 @@
 2. **命令行参数处理**：
    - 第一个参数为 `"docs"` → 调用 `doc_generate()` 生成文档 HTML
    - 第一个参数为 `"cookie"` → 调用 `extract_cookies_to_json()` 导出浏览器 cookie
-3. **启动 TCP 服务器**：绑定 `127.0.0.1:配置的端口`（`config.toml` 的 `server.port`，默认 `7878`），使用 `tokio` 异步运行时，`tokio::spawn` 并发处理请求（`Semaphore` 信号量限制并发上限）
+3. **启动服务器**：绑定 `127.0.0.1:配置的端口`（`config.toml` 的 `server.port`，默认 `7878`），使用 `tokio` 异步运行时，`tokio::spawn` 并发处理请求（`Semaphore` 信号量限制并发上限）；若配置了 `server.unix_socket`，同时监听该 AF_UNIX 地址
 4. **请求处理**：每个连接由 `handle_connection()` 处理（定义在 `lib.rs` 的 `connect` 模块）
 
 ## 架构图

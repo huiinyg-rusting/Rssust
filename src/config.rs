@@ -16,7 +16,7 @@ pub fn init() {
     if !path.exists() {
         // config.toml 不存在时生成默认配置；max_concurrent 填入实际 CPU 核心数作为基数
         let default_config = format!(
-            "[server]\nport = 7878\nmax_concurrent = {}\ntimeout = 60\nstatus_route = false\n\n[routes]\ndisabled = []\nrate_limit = {{}}\n\n[cookie]\norigins = [\"https://bilibili.com\"]",
+            "[server]\nport = 7878\nmax_concurrent = {}\ntimeout = 60\nstatus_route = false\n# unix_socket = \"/run/rssust.sock\"\n\n[routes]\ndisabled = []\nrate_limit = {{}}\n\n[cookie]\norigins = [\"https://bilibili.com\"]",
             detect_cpu_cores()
         );
         match fs::write(&path, default_config) {
@@ -91,6 +91,8 @@ struct ServerConfig {
     timeout: Option<u64>,
     /* 是否开放 /status 状态页（默认 false 关闭） */
     status_route: Option<bool>,
+    /* 额外的 AF_UNIX 监听地址（如 "/run/rssust.sock"）；空或未配置则只监听 TCP */
+    unix_socket: Option<String>,
 }
 
 #[derive(serde::Deserialize, Clone)]
@@ -169,4 +171,15 @@ pub fn status_route_enabled() -> bool {
         .as_ref()
         .and_then(|s: &ServerConfig| s.status_route)
         .unwrap_or(false)
+}
+
+/// 可选的 AF_UNIX 监听地址（`[server] unix_socket`）；`None` 表示未启用。
+pub fn unix_socket() -> Option<String> {
+    cached()
+        .server
+        .as_ref()
+        .and_then(|s: &ServerConfig| s.unix_socket.as_ref())
+        .map(|p| p.trim())
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
 }

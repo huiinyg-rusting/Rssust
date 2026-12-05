@@ -14,6 +14,7 @@ port = 7878
 max_concurrent = 8
 timeout = 60
 status_route = false
+# unix_socket = "/run/rssust.sock"
 
 [routes]
 disabled = []
@@ -31,6 +32,7 @@ origins = ["https://bilibili.com"]
 | `server.max_concurrent` | `int` | 自动检测的 CPU 核心数 | 并发上限基数，实际许可数为该值 × 2。Base value of the concurrency limit; the actual number of permits is this value × 2. |
 | `server.timeout` | `int` | `60` | 上游请求超时（秒）。Timeout for upstream requests, in seconds. |
 | `server.status_route` | `bool` | `false` | 是否开放 `/status` 状态页（服务运行信息 JSON）。默认关闭；`true` 时访问 `/status` 返回 `{"status":"ok",...}`。Whether to enable the `/status` page (runtime info JSON). Disabled by default; when `true`, `/status` returns `{"status":"ok",...}`. |
+| `server.unix_socket` | `string` | 未设置（关闭） | 额外的 AF_UNIX 监听地址，如 `"/run/rssust.sock"`；TCP 监听保持不变。socket 权限固定为 `0660`，启动时自动清理同名遗留 socket，退出（Ctrl-C）时删除。留空或不设置则仅监听 TCP。Optional AF_UNIX listen path (e.g. `"/run/rssust.sock"`); TCP listening stays enabled. Socket mode is `0660`; a stale socket at the same path is cleaned on startup and the file is removed on Ctrl-C. Omit or leave empty to listen on TCP only. |
 | `routes.disabled` | `string[]` | `[]` | 需要禁用的路由列表，**带前导斜杠**（如 `"/zhihu_hot"`），漏掉斜杠不生效。List of routes to disable, with the leading slash (e.g. `"/zhihu_hot"`); entries without it have no effect. |
 | `routes.rate_limit` | `table` | `{}` | 路由名到缓存间隔（秒）的映射。配置后该路由的上游响应会被缓存；间隔内的重复请求直接复用缓存、不再请求上游；若解析报错则自动清理缓存。Map of route name to cache interval (seconds); caches upstream responses and avoids re-fetching within the interval, auto-cleared on parse errors. |
 | `cookie.origins` | `string[]` | `["https://bilibili.com"]` | `rssust cookie <browser>` 导出 cookies 的网址列表。List of URLs whose cookies are exported by `rssust cookie <browser>`. |
@@ -54,6 +56,18 @@ disabled = ["/zhihu_hot", "/bilibili_weekly"]
 ```toml
 [routes]
 disabled = []
+```
+
+同时监听 TCP 和 AF_UNIX。适合由本机反向代理/Nginx 转发，避免占用公网端口：
+
+```toml
+[server]
+port = 7878
+unix_socket = "/run/rssust.sock"
+```
+
+```bash
+curl --unix-socket /run/rssust.sock http://localhost/zhihu_hot
 ```
 
 ## Logging / 日志
