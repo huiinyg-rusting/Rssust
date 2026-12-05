@@ -1,12 +1,14 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs;
-use std::sync::OnceLock;
+use std::path::Path;
+use std::sync::{Mutex, OnceLock, RwLock, RwLockReadGuard};
 use std::thread;
 use std::time::Duration;
 use tracing::{info, warn};
 
-static CONFIG: OnceLock<Config> = OnceLock::new();
+static CONFIG: OnceLock<RwLock<Config>> = OnceLock::new();
+static CONFIG_UPDATE: Mutex<()> = Mutex::new(());
 
 pub fn init() {
     let path = match exe_config_path() {
@@ -50,8 +52,11 @@ fn read_config() -> Config {
     }
 }
 
-fn cached() -> &'static Config {
-    CONFIG.get_or_init(read_config)
+fn cached() -> RwLockReadGuard<'static, Config> {
+    CONFIG
+        .get_or_init(|| RwLock::new(read_config()))
+        .read()
+        .expect("configuration cache lock is poisoned")
 }
 
 fn exe_config_path() -> Option<std::path::PathBuf> {
@@ -77,35 +82,84 @@ fn detect_cpu_cores() -> u8 {
     }
 }
 
-#[derive(serde::Deserialize, Clone, Default)]
-struct Config {
-    server: Option<ServerConfig>,
-    routes: Option<RoutesConfig>,
-    cookie: Option<CookieConfig>,
+#[derive(serde::Deserialize, serde::Serialize, Clone, Default)]
+pub struct Config {
+    pub server: Option<ServerConfig>,
+    pub routes: Option<RoutesConfig>,
+    pub cookie: Option<CookieConfig>,
 }
 
-#[derive(serde::Deserialize, Clone)]
-struct ServerConfig {
-    port: Option<u16>,
-    max_concurrent: Option<u32>,
-    timeout: Option<u64>,
+#[derive(serde::Deserialize, serde::Serialize, Clone, Default)]
+pub struct ServerConfig {
+    pub port: Option<u16>,
+    pub max_concurrent: Option<u32>,
+    pub timeout: Option<u64>,
     /* 是否开放 /status 状态页（默认 false 关闭） */
-    status_route: Option<bool>,
+    pub status_route: Option<bool>,
     /* 额外的 AF_UNIX 监听地址（如 "/run/rssust.sock"）；空或未配置则只监听 TCP */
-    unix_socket: Option<String>,
+    pub unix_socket: Option<String>,
 }
 
-#[derive(serde::Deserialize, Clone)]
-struct RoutesConfig {
-    disabled: Option<Vec<String>>,
+#[derive(serde::Deserialize, serde::Serialize, Clone, Default)]
+pub struct RoutesConfig {
+    pub disabled: Option<Vec<String>>,
     /// 路由名 -> 缓存/限流间隔（秒）
-    rate_limit: Option<HashMap<String, u64>>,
+    pub rate_limit: Option<HashMap<String, u64>>,
 }
 
-#[derive(serde::Deserialize, Clone)]
-struct CookieConfig {
+#[derive(serde::Deserialize, serde::Serialize, Clone, Default)]
+pub struct CookieConfig {
     /// 需要导出的网址列表（`rssust cookie <browser>` 会导出这些站点的 cookies）
-    origins: Option<Vec<String>>,
+    pub origins: Option<Vec<String>>,
+}
+
+fn write_config(path: &Path, config: &Config) -> anyhow::Result<()> {
+    let content = toml::to_string_pretty(config)?;
+    fs::write(path, content)
+        .map_err(|e| anyhow::anyhow!("Failed to write config {}: {}", path.display(), e))?;
+    Ok(())
+}
+
+fn update_config_and_save(
+    cache: &RwLock<Config>,
+    path: &Path,
+    update: impl FnOnce(&mut Config),
+) -> anyhow::Result<()> {
+    let _update_guard = CONFIG_UPDATE
+        .lock()
+        .map_err(|_| anyhow::anyhow!("Configuration update lock is poisoned"))?;
+    let mut updated = cache
+        .read()
+        .map_err(|_| anyhow::anyhow!("Configuration cache lock is poisoned"))?
+        .clone();
+    update(&mut updated);
+
+    let mut current = cache
+        .write()
+        .map_err(|_| anyhow::anyhow!("Configuration cache lock is poisoned"))?;
+    write_config(path, &updated)?;
+    *current = updated;
+    Ok(())
+}
+
+/// 修改当前配置并保存；写盘成功后刷新运行时缓存。
+pub fn update_and_save(update: impl FnOnce(&mut Config)) -> anyhow::Result<()> {
+    let path = exe_config_path()
+        .ok_or_else(|| anyhow::anyhow!("Failed to determine the config file path"))?;
+    let cache = CONFIG.get_or_init(|| RwLock::new(read_config()));
+    update_config_and_save(cache, &path, update)?;
+    info!("Saved and refreshed config: {}", path.display());
+    Ok(())
+}
+
+/// 用传入的完整配置替换当前配置并保存。
+pub fn save_and_reload(config: Config) -> anyhow::Result<()> {
+    update_and_save(move |current| *current = config)
+}
+
+/// 返回当前运行时配置的 TOML 表示。
+pub fn current_config_toml() -> anyhow::Result<String> {
+    Ok(toml::to_string_pretty(&*cached())?)
 }
 
 pub fn server_port() -> u16 {

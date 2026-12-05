@@ -1,3 +1,4 @@
+pub mod cli;
 pub mod config;
 #[cfg(feature = "cookie")]
 pub mod cookies;

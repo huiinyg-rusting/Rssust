@@ -27,6 +27,10 @@ cookie-scoop = { version = "0.1", optional = true }
 rhai = { version = "1.20", optional = true, features = ["sync", "serde"] }
 curl-impersonate-cli = { version = "0.3.1", features = ["download"] }
 
+[build-dependencies]
+chrono = "0.4.45"
+toml = "0.8"
+
 [features]
 default = ["docs", "cookie"]
 docs = ["dep:mdbook"]
