@@ -2,11 +2,16 @@
 
 ## 位置
 
-`src/easyuser.rs`
+`src/easyuser.rs` 兼容门面及 `src/easyuser/` 子模块。
+
+实现按职责拆分为 `http`（上游请求）、`params`（参数）、`cookies`、`datetime`、
+`content`（内容处理）、`ffi`（C 字符串）和 `error`。原有 `easyuser::函数名`
+路径通过重导出保持兼容，路由仍可使用 `use crate::easyuser::*;`。
 
 ## 概述
 
-封装了一系列辅助函数，供路由开发者（router）方便地调用。所有函数通过 `use crate::easyuser::*;` 导入。
+封装了一系列辅助函数，供路由开发者（router）方便地调用。实现位于职责子模块中，
+由 `easyuser.rs` 统一重导出；路由仍通过 `use crate::easyuser::*;` 导入，不需要修改调用路径。
 
 ---
 
@@ -33,6 +38,7 @@ fetch_reqwest_get_with_headers(&url, &[("User-Agent", UA_CHROME), ("Accept", "ap
 **签名**: `pub async fn fetch_reqwest_get(url: &str) -> Result<String, Error>`
 
 使用 `reqwest` 库发送 HTTP GET 请求，返回响应文本。不携带 Cookie，不执行 JavaScript。
+上游返回 4xx/5xx 时仍返回其响应正文，不会仅因状态码而报错；是否符合预期需由调用路由判断。
 
 ### fetch_reqwest_get_with_headers()
 

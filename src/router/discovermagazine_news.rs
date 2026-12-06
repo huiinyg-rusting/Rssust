@@ -30,21 +30,23 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
         let category_clone = category.clone();
 
         handles.push(tokio::spawn(async move {
-            let _permit = semaphore.acquire().await.unwrap();
+            let Ok(_permit) = semaphore.acquire().await else {
+                return None;
+            };
             let pub_date = fetch_article_date(&link_clone, &ua).await;
-            (
+            Some((
                 title_clone,
                 link_clone,
                 summary_clone,
                 category_clone,
                 pub_date,
-            )
+            ))
         }));
     }
 
     let mut items = Vec::new();
     for handle in handles {
-        if let Ok((title, link, summary, category, pub_date)) = handle.await {
+        if let Ok(Some((title, link, summary, category, pub_date))) = handle.await {
             let mut desc = String::new();
             if !category.is_empty() {
                 desc.push_str(&format!("[{}]<br/>", category));

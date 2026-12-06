@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 /// Steam 全球热销榜（Top Sellers）。
-/// 上游：https://store.steampowered.com/api/featuredcategories 的 top_sellers 区，
+/// 上游：<https://store.steampowered.com/api/featuredcategories> 的 top_sellers 区，
 /// 与 steam_discounts 同接口族，官方公开 JSON；robots.txt 不禁止 /api/，Steam 也没有
 /// 热销榜的官方 RSS（仅有游戏新闻 feed）。
 /// 参数：

@@ -15,12 +15,15 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
 
     let mut item_vec = Vec::new();
     for caps in re.captures_iter(&body) {
-        let href = caps.get(1).unwrap().as_str();
-        let title = caps.get(2).unwrap().as_str().trim().to_string();
+        let (Some(href), Some(title), Some(date)) = (caps.get(1), caps.get(2), caps.get(3)) else {
+            continue;
+        };
+        let href = href.as_str();
+        let title = title.as_str().trim().to_string();
         if title.is_empty() {
             continue;
         }
-        let date = caps.get(3).unwrap().as_str();
+        let date = date.as_str();
         let link = resolve_url(href, PAGE_URL);
         let pub_date = datetime_str_to_rss(&format!("{} 00:00:00", date)).unwrap_or_else(now);
 

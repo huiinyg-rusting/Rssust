@@ -1,3 +1,8 @@
+//! Rssust 的库入口，导出配置、路由、HTTP 服务及可选功能模块。
+//!
+//! [`connect`] 提供异步 HTTP 连接处理和静态资源服务；[`extern_bindings`] 提供
+//! 面向 C ABI 的同步路由接口。二进制入口和运行方式见项目的程序运行说明。
+
 pub mod cli;
 pub mod config;
 #[cfg(feature = "cookie")]
@@ -13,13 +18,15 @@ pub mod router;
 pub mod scripts;
 pub mod stats;
 
+/// HTTP 连接处理、响应渲染和静态资源读取。
+///
+/// 连接处理器接受 Tokio 异步读写流，可用于 TCP 和 Unix domain socket。
 pub mod connect {
     use crate::easyuser::HttpError;
     use crate::request_rules::*;
     use anyhow::{Context, Error, anyhow};
-    use std::collections::HashMap;
     use std::env;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::sync::OnceLock;
     use std::time::Duration;
     use tokio::fs;
@@ -30,8 +37,7 @@ pub mod connect {
     const MAX_HEAD_SIZE: usize = 16 * 1024;
     const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
-    /* 并发信号量：许可数 = config.max_concurrent（默认 CPU 核数 ×2），
-    每个请求 acquire 一个许可排队执行（FIFO，不拒绝） */
+    /// 返回全局请求并发信号量，并在首次调用时记录并发上限。
     fn semaphore() -> &'static Semaphore {
         static SEM: OnceLock<Semaphore> = OnceLock::new();
         SEM.get_or_init(|| {
@@ -41,8 +47,10 @@ pub mod connect {
         })
     }
 
-    /* 每个连接的处理循环（TCP 或 AF_UNIX 均可）：读请求头 → 解析 URL/参数 → 限流 → 分发(root_rules) → 渲染 → 写回。
-    keep-alive 时循环处理同一连接上的下一个请求 */
+    /// 在一个异步流上处理 HTTP 请求，直到连接关闭或请求要求关闭连接。
+    ///
+    /// 仅接受 GET 和 HEAD 请求；文档与静态资源路由可使用 keep-alive，
+    /// 动态路由在响应后关闭连接。
     pub async fn handle_connection<S>(mut stream: S)
     where
         S: AsyncRead + AsyncWrite + Unpin,
@@ -65,8 +73,7 @@ pub mod connect {
                     return;
                 }
             };
-            let head_bytes = buf[..head_len].to_vec();
-            let head_str = match std::str::from_utf8(&head_bytes) {
+            let head_str = match std::str::from_utf8(&buf[..head_len]) {
                 Ok(s) => s,
                 Err(_) => {
                     warn!("Request head is not valid UTF-8");
@@ -118,14 +125,7 @@ pub mod connect {
             }
             let version = version.to_string();
 
-            let (path, params) = if let Some((before, after)) = target.split_once('?') {
-                (
-                    before.to_string(),
-                    crate::easyuser::params_to_hashmap(after),
-                )
-            } else {
-                (target.to_string(), HashMap::new())
-            };
+            let (path, params) = crate::easyuser::parse_request_target(target);
             info!("Received request: {} params: {:?}", path, params);
             crate::stats::inc_request();
             let start = std::time::Instant::now();
@@ -189,6 +189,9 @@ pub mod connect {
         }
     }
 
+    /// 从 HTTP 请求头中提取方法、目标路径和协议版本。
+    ///
+    /// 若请求行未提供协议版本，则按 HTTP/1.1 处理；请求行缺少方法或目标时返回 `None`。
     fn parse_request_line(head: &str) -> Option<(&str, &str, &str)> {
         let mut parts = head.lines().next()?.split_whitespace();
         let method = parts.next()?;
@@ -197,7 +200,12 @@ pub mod connect {
         Some((method, target, version))
     }
 
-    ///读取完整请求头（到 `\r\n\r\n`）。返回 `Ok(None)` 表示对端干净关闭，`Ok(Some(len))` 为完整头部长度。
+    /// 读取完整请求头，直到遇到 `\r\n\r\n`。
+    ///
+    /// 返回 `Ok(None)` 表示对端在没有发送数据时干净关闭；`Ok(Some(len))`
+    /// 表示缓冲区中完整请求头的字节数。请求头未读完整且缓冲区达到 16 KiB 时，
+    /// 会返回 `InvalidData`；单次读取空闲超时为 30 秒。
+    /// 未完整的请求头遇到 EOF 或读取超时也会返回相应的 I/O 错误。
     async fn read_head<S>(stream: &mut S, buf: &mut Vec<u8>) -> std::io::Result<Option<usize>>
     where
         S: AsyncRead + Unpin,
@@ -232,76 +240,88 @@ pub mod connect {
         }
     }
 
+    /// 返回请求头结束标记 `\r\n\r\n` 在缓冲区中的起始位置。
     fn find_head_end(buf: &[u8]) -> Option<usize> {
         buf.windows(4).position(|w| w == b"\r\n\r\n")
     }
 
-    ///解析 Connection 头判断是否保持连接。
-    ///HTTP/1.1 默认 keep-alive，除非显式 `Connection: close`；HTTP/1.0 需要显式 `Connection: keep-alive`。
+    /// 根据协议版本和 `Connection` 头判断是否保持连接。
+    ///
+    /// HTTP/1.1 默认保持连接，除非出现 `close` token；HTTP/1.0 只有出现
+    /// `keep-alive` 且未出现 `close` 时才保持连接。头字段名和 token 不区分大小写。
     fn parse_keep_alive(head: &str, version: &str) -> bool {
         let mut close = false;
         let mut keep = false;
-        for line in head.lines() {
-            let (key, value) = match line.split_once(':') {
-                Some((k, v)) => (k.trim().to_ascii_lowercase(), v.trim().to_ascii_lowercase()),
-                None => continue,
-            };
-            if key == "connection" {
-                close |= value == "close";
-                keep |= value == "keep-alive";
+        // Connection 可包含逗号分隔的多个 token，字段名和值均不区分大小写。
+        for token in head
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .filter(|(key, _)| key.trim().eq_ignore_ascii_case("connection"))
+            .flat_map(|(_, value)| value.split(',').map(str::trim))
+        {
+            if token.eq_ignore_ascii_case("close") {
+                close = true;
+            } else if token.eq_ignore_ascii_case("keep-alive") {
+                keep = true;
             }
         }
         if version.starts_with("HTTP/1.1") {
             !close
         } else {
-            keep
+            keep && !close
         }
     }
 
-    ///渲染：将 `ShowToUser` 转为 (状态码, Content-Type, 响应体)。
-    ///错误兜底：命中 `HttpError` 则用其自定义状态码与正文，否则默认 500。
+    /// 将路由响应转换为 HTTP 状态码、Content-Type 和响应体。
+    ///
+    /// 成功结果使用各响应类型对应的 MIME 类型；错误由 [`error_render`] 转换。
     fn render(response: ShowToUser) -> (u16, String, Vec<u8>) {
         match response {
-            ShowToUser::Html { res } => match res {
-                std::result::Result::Ok(i) => {
-                    debug!("Returning HTML, length {}", i.len());
-                    (200, "text/html; charset=utf-8".to_string(), i.into_bytes())
-                }
-                Err(e) => error_render(e),
-            },
-            ShowToUser::Json { res } => match res {
-                std::result::Result::Ok(i) => {
-                    debug!("Returning JSON, length {}", i.len());
-                    (
-                        200,
-                        "application/json; charset=utf-8".to_string(),
-                        i.into_bytes(),
-                    )
-                }
-                Err(e) => error_render(e),
-            },
-            ShowToUser::Rss { res } => match res {
-                std::result::Result::Ok(i) => {
-                    debug!("Returning RSS, length {}", i.len());
-                    (
-                        200,
-                        "application/xml; charset=utf-8".to_string(),
-                        i.into_bytes(),
-                    )
-                }
-                Err(e) => error_render(e),
-            },
-            ShowToUser::File { res, content_type } => match res {
-                std::result::Result::Ok(i) => {
-                    debug!("Returning file ({}), length {}", content_type, i.len());
-                    (200, content_type, i)
-                }
-                Err(e) => error_render(e),
-            },
+            ShowToUser::Html { res } => render_result(
+                res,
+                "text/html; charset=utf-8".to_string(),
+                "HTML",
+                String::into_bytes,
+            ),
+            ShowToUser::Json { res } => render_result(
+                res,
+                "application/json; charset=utf-8".to_string(),
+                "JSON",
+                String::into_bytes,
+            ),
+            ShowToUser::Rss { res } => render_result(
+                res,
+                "application/xml; charset=utf-8".to_string(),
+                "RSS",
+                String::into_bytes,
+            ),
+            ShowToUser::File { res, content_type } => {
+                let response_type = format!("file ({content_type})");
+                render_result(res, content_type, &response_type, std::convert::identity)
+            }
         }
     }
 
-    ///错误渲染兜底：anyhow 错误中若能挖出 `HttpError` 则用其状态码+正文；`404NotFound` 视为 404；否则默认 500。
+    /// 编码成功响应体并统一处理错误结果。
+    fn render_result<T>(
+        result: Result<T, Error>,
+        content_type: String,
+        response_type: &str,
+        into_bytes: impl FnOnce(T) -> Vec<u8>,
+    ) -> (u16, String, Vec<u8>) {
+        match result {
+            Ok(body) => {
+                let body = into_bytes(body);
+                debug!("Returning {}, length {}", response_type, body.len());
+                (200, content_type, body)
+            }
+            Err(error) => error_render(error),
+        }
+    }
+
+    /// 将路由错误转换为 HTTP 响应。
+    ///
+    /// `anyhow::Error` 中包含 [`HttpError`] 时保留其状态码和消息；其他错误返回 500。
     fn error_render(e: Error) -> (u16, String, Vec<u8>) {
         warn!("Error requesting: {}", e);
         if let Some(he) = e.downcast_ref::<HttpError>() {
@@ -318,6 +338,7 @@ pub mod connect {
         )
     }
 
+    /// 返回状态码对应的标准短语；未显式列出的状态码使用 `"Error"`。
     fn reason_phrase(status: u16) -> &'static str {
         match status {
             200 => "OK",
@@ -331,6 +352,7 @@ pub mod connect {
         }
     }
 
+    /// 将状态行、响应头和响应体写入异步流，并刷新输出。
     async fn write_response<S>(
         stream: &mut S,
         status: u16,
@@ -355,7 +377,9 @@ pub mod connect {
         stream.flush().await
     }
 
-    ///将请求的相对路径安全地拼到 exe 目录下，拒绝 `..`/`.` 段等目录穿越。
+    /// 将相对路径安全地拼接到可执行文件目录下。
+    ///
+    /// 空路径、`.`/`..` 路径段以及解析后落在目录外的路径都会被拒绝。
     fn safe_join(exe_dir: &Path, rel: &str) -> Option<std::path::PathBuf> {
         let rel = rel.trim_matches('/');
         if rel.is_empty() {
@@ -375,13 +399,20 @@ pub mod connect {
         Some(joined)
     }
 
-    pub async fn show_index_doc() -> Result<String, Error> {
-        let exe_path = env::current_exe()?;
-        let exe_dir = exe_path
+    /// 返回当前可执行文件所在目录。
+    fn executable_dir() -> Result<PathBuf, Error> {
+        env::current_exe()?
             .parent()
-            .ok_or_else(|| anyhow!("Could not get executable directory"))?;
+            .map(Path::to_path_buf)
+            .ok_or_else(|| anyhow!("Could not get executable directory"))
+    }
 
-        match fs::read_to_string(&Path::new(&exe_dir.join("index/index.html"))).await {
+    /// 读取可执行文件旁 `index/index.html` 中的首页内容。
+    ///
+    /// 文件不存在时返回带 404 状态的 [`HttpError`]；其他读取错误会作为通用错误返回。
+    pub async fn show_index_doc() -> Result<String, Error> {
+        let exe_dir = executable_dir()?;
+        match fs::read_to_string(exe_dir.join("index/index.html")).await {
             Ok(i) => Ok(i),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 Err(Error::from(HttpError::not_found("index.html not found")))
@@ -389,14 +420,15 @@ pub mod connect {
             Err(e) => Err(anyhow!("{}:{}", "index.html", e.kind())),
         }
     }
+
+    /// 读取可执行文件目录下的文档或 HTML 文件。
+    ///
+    /// 目录路径会解析为其中的 `index.html`；路径无效或文件不可读时尝试返回
+    /// `docs/404.html`。传入路径不得包含 `.` 或 `..` 路径段。
     pub async fn show_doc(path: &str) -> Result<String, Error> {
-        let exe_path = env::current_exe()?;
+        let exe_dir = executable_dir()?;
 
-        let exe_dir = exe_path
-            .parent()
-            .ok_or_else(|| anyhow!("Could not get executable directory"))?;
-
-        let Some(raw) = safe_join(exe_dir, path) else {
+        let Some(raw) = safe_join(&exe_dir, path) else {
             return fs::read_to_string(exe_dir.join("docs/404.html"))
                 .await
                 .context("404 html Operation failed");
@@ -414,51 +446,43 @@ pub mod connect {
         }
     }
 
+    /// 读取可执行文件目录下的静态文件字节。
+    ///
+    /// 使用 [`safe_join`] 限制访问范围；不安全路径返回 404 错误。
     async fn read_file_bytes(path: &str) -> Result<Vec<u8>, Error> {
-        let exe_path = env::current_exe()?;
-        let exe_dir = exe_path
-            .parent()
-            .ok_or_else(|| anyhow!("Could not get executable directory"))?;
-
-        let raw = safe_join(exe_dir, path)
+        let exe_dir = executable_dir()?;
+        let raw = safe_join(&exe_dir, path)
             .ok_or_else(|| Error::from(HttpError::not_found("404NotFound")))?;
         fs::read(raw)
             .await
             .map_err(|e| anyhow!("{}:{}", path, e.kind()))
     }
 
+    /// 根据文件扩展名返回静态资源的 MIME 类型。
+    ///
+    /// 未识别的扩展名按 HTML 处理；扩展名匹配区分大小写。
     pub fn mime_type(path: &str) -> &'static str {
-        if path.ends_with(".css") {
-            "text/css; charset=utf-8"
-        } else if path.ends_with(".js") {
-            "application/javascript; charset=utf-8"
-        } else if path.ends_with(".svg") {
-            "image/svg+xml"
-        } else if path.ends_with(".png") {
-            "image/png"
-        } else if path.ends_with(".jpg") || path.ends_with(".jpeg") {
-            "image/jpeg"
-        } else if path.ends_with(".gif") {
-            "image/gif"
-        } else if path.ends_with(".ico") {
-            "image/x-icon"
-        } else if path.ends_with(".woff2") {
-            "font/woff2"
-        } else if path.ends_with(".woff") {
-            "font/woff"
-        } else if path.ends_with(".ttf") {
-            "font/ttf"
-        } else if path.ends_with(".json") {
-            "application/json; charset=utf-8"
-        } else if path.ends_with(".xml") {
-            "application/xml; charset=utf-8"
-        } else {
-            "text/html; charset=utf-8"
+        match path.rsplit_once('.').map(|(_, extension)| extension) {
+            Some("css") => "text/css; charset=utf-8",
+            Some("js") => "application/javascript; charset=utf-8",
+            Some("svg") => "image/svg+xml",
+            Some("png") => "image/png",
+            Some("jpg" | "jpeg") => "image/jpeg",
+            Some("gif") => "image/gif",
+            Some("ico") => "image/x-icon",
+            Some("woff2") => "font/woff2",
+            Some("woff") => "font/woff",
+            Some("ttf") => "font/ttf",
+            Some("json") => "application/json; charset=utf-8",
+            Some("xml") => "application/xml; charset=utf-8",
+            _ => "text/html; charset=utf-8",
         }
     }
 
-    /* 静态文件服务：/favicon.ico、/docs/ 文档页、/index/ 首页资源。
-    HTML 走 show_doc，其余按 mime_type 返回二进制 */
+    /// 根据路径提供 HTML 文档或静态文件响应。
+    ///
+    /// HTML 路径交由 [`show_doc`] 读取；其他已识别 MIME 类型的资源以字节形式返回。
+    /// 静态文件读取失败会返回错误响应，而不会伪装成成功的文件响应。
     pub async fn serve_static(path: &str) -> crate::request_rules::ShowToUser {
         let mime = mime_type(path);
 
@@ -482,14 +506,19 @@ pub mod connect {
             }
         }
     }
+
+    #[cfg(test)]
+    mod tests;
 }
 
+/// 导出供 C ABI 调用的同步路由接口。
+///
+/// `request_from_ffi` 返回的消息必须通过 `free_report_message` 释放。
 pub mod extern_bindings {
     use crate::{
-        easyuser::{HttpError, cstring_to_string, string_to_cstring},
+        easyuser::{HttpError, cstring_to_string, parse_request_target, string_to_cstring},
         request_rules,
     };
-    use std::collections::HashMap;
     use std::ffi::{CString, c_char};
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::OnceLock;
@@ -497,46 +526,58 @@ pub mod extern_bindings {
 
     #[repr(C)]
     pub struct Report {
+        /// HTTP 风格的状态码；成功为 200。
         pub status: i32,
+        /// Rust 分配的 NUL 结尾消息指针，须交给 [`free_report_message`] 释放。
         pub message: *mut c_char,
     }
 
-    fn ffi_runtime() -> &'static Runtime {
-        static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-        RUNTIME.get_or_init(|| Runtime::new().expect("failed to create FFI Tokio runtime"))
+    /// 返回进程内共享的 Tokio 多线程运行时。
+    fn ffi_runtime() -> Result<&'static Runtime, String> {
+        static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
+        RUNTIME
+            .get_or_init(|| Runtime::new().map_err(|error| error.to_string()))
+            .as_ref()
+            .map_err(Clone::clone)
     }
 
-    fn request_from_ffi_impl(ptr: *const c_char) -> Report {
-        let get_link = cstring_to_string(ptr);
-        let (path, params) = if let Some((before, after)) = get_link.split_once('?') {
-            (
-                before.to_string(),
-                crate::easyuser::params_to_hashmap(after),
-            )
-        } else {
-            (get_link.to_string(), HashMap::new())
+    /// 解析 FFI 输入并同步执行对应的路由请求。
+    unsafe fn request_from_ffi_impl(ptr: *const c_char) -> Report {
+        let get_link = unsafe { cstring_to_string(ptr) };
+        let (path, params) = parse_request_target(&get_link);
+        let runtime = match ffi_runtime() {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                return Report {
+                    status: 500,
+                    message: string_to_cstring(
+                        &format!("Internal Server Error: failed to create Tokio runtime: {error}"),
+                        false,
+                    ),
+                };
+            }
         };
-        let result = ffi_runtime().block_on(request_rules::request_rules(&path, params));
+        let result = runtime.block_on(request_rules::request_rules(&path, params));
         match result {
             Ok(result) => Report {
                 status: 200,
                 message: string_to_cstring(&result, false),
             },
-            Err(e) => Report {
-                status: e
-                    .downcast_ref::<HttpError>()
-                    .map_or(500, |http_error| http_error.status as i32),
-                message: string_to_cstring(
-                    &e.downcast_ref::<HttpError>().map_or_else(
-                        || format!("Internal Server Error: {}", e),
-                        |http_error| http_error.message.clone(),
-                    ),
-                    false,
-                ),
-            },
+            Err(e) => {
+                // 只提取一次 HttpError，普通错误仍返回统一的 500 文案。
+                let (status, message) = match e.downcast_ref::<HttpError>() {
+                    Some(http_error) => (http_error.status as i32, http_error.message.clone()),
+                    None => (500, format!("Internal Server Error: {}", e)),
+                };
+                Report {
+                    status,
+                    message: string_to_cstring(&message, false),
+                }
+            }
         }
     }
 
+    /// 将 panic payload 转换为适合返回给 FFI 调用方的错误消息。
     fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
         if let Some(message) = payload.downcast_ref::<&str>() {
             format!("Internal Server Error: panic: {}", message)
@@ -547,9 +588,19 @@ pub mod extern_bindings {
         }
     }
 
+    /// 通过 C ABI 执行一次路由请求。
+    ///
+    /// 输入为 NUL 结尾字符串，格式为 `/路由名?key=value`；空指针按空字符串处理。
+    /// 路由错误返回相应状态码，其他错误或可捕获的 panic 返回 500。
+    ///
+    /// 调用方必须用 [`free_report_message`] 释放返回的非空消息指针。
+    ///
+    /// # Safety
+    ///
+    /// `ptr` 必须为空指针，或指向可读取且以 NUL 结尾的 C 字符串。
     #[unsafe(no_mangle)]
-    pub extern "C" fn request_from_ffi(ptr: *const c_char) -> Report {
-        match catch_unwind(AssertUnwindSafe(|| request_from_ffi_impl(ptr))) {
+    pub unsafe extern "C" fn request_from_ffi(ptr: *const c_char) -> Report {
+        match catch_unwind(AssertUnwindSafe(|| unsafe { request_from_ffi_impl(ptr) })) {
             Ok(report) => report,
             Err(payload) => Report {
                 status: 500,
@@ -558,8 +609,15 @@ pub mod extern_bindings {
         }
     }
 
+    /// 释放由 [`request_from_ffi`] 返回的消息字符串。
+    ///
+    /// 指针必须为 null，或是此前由 `request_from_ffi` 返回且尚未释放的消息指针。
+    ///
+    /// # Safety
+    ///
+    /// 非空指针必须是尚未释放的 `request_from_ffi` 返回值。
     #[unsafe(no_mangle)]
-    pub extern "C" fn free_report_message(ptr: *mut c_char) {
+    pub unsafe extern "C" fn free_report_message(ptr: *mut c_char) {
         if !ptr.is_null() {
             unsafe { drop(CString::from_raw(ptr)) };
         }

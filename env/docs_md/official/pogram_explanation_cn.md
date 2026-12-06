@@ -9,17 +9,57 @@
 
 1. **配置初始化**：调用 `config::init()` 确保 `config.toml` 存在
 2. **命令行参数处理**：
-   - 第一个参数为 `"docs"` → 调用 `doc_generate()` 生成文档 HTML
-   - 第一个参数为 `"cookie"` → 调用 `extract_cookies_to_json()` 导出浏览器 cookie
-3. **启动服务器**：绑定 `127.0.0.1:配置的端口`（`config.toml` 的 `server.port`，默认 `7878`），使用 `tokio` 异步运行时，`tokio::spawn` 并发处理请求（`Semaphore` 信号量限制并发上限）；若配置了 `server.unix_socket`，同时监听该 AF_UNIX 地址
-4. **请求处理**：每个连接由 `handle_connection()` 处理（定义在 `lib.rs` 的 `connect` 模块）
+   - `docs` → 生成 HTML 文档（需启用 `docs` feature）
+   - `cookie <BROWSER>` → 导出浏览器 Cookie（需启用 `cookie` feature）
+   - 其他管理命令（如 `list`、`change_port`）执行后退出
+3. **启动服务器**：没有管理命令时，绑定 `127.0.0.1:<server.port>`（默认 `7878`），使用 `tokio` 异步运行时并为每个连接创建任务；请求处理由信号量限制并发。Unix 平台配置 `server.unix_socket` 后还会监听对应的 AF_UNIX 地址
+4. **请求处理**：每个连接由 `connect::handle_connection()` 处理，支持 GET 和 HEAD 请求
+
+## 本地构建与运行
+
+在仓库根目录构建 release 版本，并将程序放入运行目录：
+
+```sh
+cargo build --release
+cp target/release/rssust env/rssust
+```
+
+运行目录需要包含二进制和资源目录。首次启动前可生成 HTML 文档；Cookie 导出是可选步骤：
+
+```sh
+./env/rssust docs
+# 可选：从本机 Firefox 导出 Cookie
+./env/rssust cookie firefox
+```
+
+不带子命令即可启动服务：
+
+```sh
+./env/rssust
+```
+
+默认监听 `127.0.0.1:7878`，本机可访问 `http://127.0.0.1:7878/`。服务默认只绑定回环地址，不直接对局域网或公网开放。按 `Ctrl+C` 可正常停止服务；Unix 平台也响应 SIGTERM。
+
+配置文件 `config.toml` 位于二进制同目录，首次运行时自动创建。常见管理命令如下：
+
+```sh
+./env/rssust --help                 # 查看全部命令
+./env/rssust show_config            # 查看当前配置
+./env/rssust change_port 8080       # 修改监听端口
+./env/rssust list                   # 列出路由及启用状态
+./env/rssust disable bilibili_dynamic
+./env/rssust enable bilibili_dynamic
+./env/rssust switch_page_state      # 切换 /status 状态路由
+```
+
+管理命令执行完会退出，不会顺带启动 HTTP 服务。`docs` 和 `cookie` 子命令分别要求编译时启用对应 feature；默认 feature 集合已包含两者。
 
 ## 架构图
 
 ```
 用户 HTTP 请求
     ↓
-TcpListener(:7878)  (tokio::spawn 每个连接一个任务)
+TcpListener(127.0.0.1:7878)  (tokio::spawn 每个连接一个任务)
     ↓  (Semaphore 并发限流)
 handle_connection(stream)
     ↓
@@ -47,17 +87,28 @@ env/
 ├── config.toml       # 配置文件（自动创建）
 ├── cookies.json      # Cookie 文件（可选）
 ├── index/
-│   ├── 404.html      # 404 页面
 │   ├── favicon.ico   # 站点图标
 │   └── index.html    # 首页
+├── docs/
+│   ├── 404.html      # 文档未找到时的回退页面
+│   └── ...           # rssust docs 生成的 HTML 文档
 ├── docs_md/          # Markdown 文档源文件
 │   ├── official/     # 官方文档（含自动生成的 routes.md 路由清单）
 │   ├── SUMMARY.md    # 导航目录（rssust docs 自动生成）
 │   └── 路由名.md     # 各路由的文档
-├── docs/             # rssust docs 生成的 HTML 文档（gitignore，不进仓库）
 ├── scripts/          # rhai 脚本路由（可选，scripts feature）
 └── rssust            # 编译后的二进制
 ```
+
+## easyuser 公共辅助函数
+
+路由共用的抓取、参数解析、Cookie、日期、内容处理及 FFI 字符串工具，
+由 `src/easyuser.rs` 兼容门面统一导出；具体实现分别位于 `src/easyuser/` 下的
+`http`、`params`、`cookies`、`datetime`、`content`、`ffi` 和 `error` 模块。
+已有路由继续使用 `use crate::easyuser::*;`，无需更改导入路径。
+
+Reqwest helper 只报告请求或正文读取错误；上游 HTTP 4xx/5xx 响应仍按现有行为返回正文，
+并不自动转换为错误。调用方需根据上游正文自行判断业务结果。
 
 # 库与 FFI
 
@@ -68,7 +119,7 @@ env/
 
 FFI 导出位于 `src/lib.rs` 的 `extern_bindings` 模块：
 
-- `request_from_ffi(const char *request)` 同步执行路由请求，输入为借用的 NUL 结尾 UTF-8 字符串，格式为 `/路由名?key=value`。
+- `request_from_ffi(const char *request)` 同步执行路由请求，输入为借用的 NUL 结尾字符串，格式为 `/路由名?key=value`；空指针按空字符串处理。
 - 返回 `Report { status: i32, message: *mut c_char }`。成功时状态码为 200；路由错误使用对应的 HTTP 状态码（如未注册路由为 404），其他错误或 panic 返回 500。
 - `message` 由 Rust 分配，必须且只能调用一次 `free_report_message()` 释放；不能用 C/C++ 的 `free` 或 `delete`。输入字符串仍由调用方管理。
 - FFI 边界使用 `catch_unwind` 捕获可展开的 panic，并返回 500。进程中止或其他无法展开的故障不在此保障范围内。
@@ -96,12 +147,12 @@ cargo build --release --lib
 
 ### handle_connection()
 
-**签名**: `pub async fn handle_connection(mut stream: TcpStream)`
+**签名**: `pub async fn handle_connection<S>(stream: S)`，其中 `S: AsyncRead + AsyncWrite + Unpin`
 
-这是每个 HTTP 请求的入口处理函数，基于 `tokio` 异步 IO：
+这是每个连接的 HTTP 处理入口，基于 Tokio 异步 IO，可处理 TCP 流和 Unix domain socket 流：
 
 1. 用 `read_head()` 从 TCP 流读取完整请求头（直到 `\r\n\r\n`），超过 30 秒无数据返回 `TimedOut`
-2. 解析 HTTP 请求行，提取方法、URL 路径（GET 和 POST 之间的部分）
+2. 解析 HTTP 请求行，只接受 GET 和 HEAD 方法
 3. 解析 URL 中的查询参数：
    - 如果 URL 包含 `?`，用 `split_once('?')` 分割路径和查询字符串
    - 查询字符串通过 `params_to_hashmap()` 转为 `HashMap`
@@ -116,15 +167,15 @@ cargo build --release --lib
 
 ### read_head()
 
-**签名**: `async fn read_head(stream: &mut TcpStream, buf: &mut Vec<u8>) -> std::io::Result<Option<usize>>`
+**签名**: `async fn read_head<S>(stream: &mut S, buf: &mut Vec<u8>) -> std::io::Result<Option<usize>>`
 
-读取完整请求头。返回 `Ok(None)` 表示对端干净关闭；`Err(TimedOut)` 表示空闲超时（30 秒）；`Err(UnexpectedEof)` 表示连接中断。
+读取完整请求头，最大长度为 16 KiB。返回 `Ok(None)` 表示对端干净关闭；`Err(TimedOut)` 表示读取空闲超时（30 秒）；`Err(UnexpectedEof)` 表示请求头未读完整时连接关闭。
 
 ### parse_keep_alive()
 
 **签名**: `fn parse_keep_alive(head: &str, version: &str) -> bool`
 
-解析 `Connection` 头。HTTP/1.1 默认 keep-alive（除非显式 `Connection: close`）；HTTP/1.0 需显式 `Connection: keep-alive`。
+解析 `Connection` 头，字段名和 token 大小写不敏感，并支持逗号分隔的多个 token。HTTP/1.1 默认 keep-alive（除非出现 `close`）；HTTP/1.0 需出现 `keep-alive`，且不能同时出现 `close`。
 
 ### show_index_doc()
 
@@ -136,7 +187,11 @@ cargo build --release --lib
 
 **签名**: `pub async fn show_doc(path: &str) -> Result<String, Error>`
 
-读取二进制同目录下的文档 HTML 文件（如 `/docs/new_router_cn.html` → 读取 `docs/new_router_cn.html`）。如果文件不存在，返回 `index/404.html`。
+读取二进制同目录下的文档 HTML 文件（如 `/docs/new_router_cn.html` → 读取 `docs/new_router_cn.html`）。目录路径会读取其中的 `index.html`；请求路径无效或文件不可读时尝试返回 `docs/404.html`。
+
+### serve_static() 与 mime_type()
+
+`serve_static()` 按路径读取文档 HTML 或二进制静态资源；`mime_type()` 根据扩展名识别 CSS、JavaScript、图片、字体、JSON 和 XML。未知扩展名按 HTML 处理。
 
 ## ShowToUser 枚举
 

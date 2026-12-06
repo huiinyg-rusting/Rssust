@@ -1,3 +1,5 @@
+//! 管理与当前可执行文件同目录的 `config.toml` 配置及其运行时缓存。
+
 use std::collections::HashMap;
 use std::env;
 use std::fs;
@@ -10,6 +12,7 @@ use tracing::{info, warn};
 static CONFIG: OnceLock<RwLock<Config>> = OnceLock::new();
 static CONFIG_UPDATE: Mutex<()> = Mutex::new(());
 
+/// 确保可执行文件同目录存在默认配置文件。
 pub fn init() {
     let path = match exe_config_path() {
         Some(p) => p,
@@ -31,6 +34,7 @@ pub fn init() {
     }
 }
 
+/// 读取并解析配置文件；无法读取或解析时记录警告并使用默认配置。
 fn read_config() -> Config {
     let path = match exe_config_path() {
         Some(p) => p,
@@ -52,19 +56,26 @@ fn read_config() -> Config {
     }
 }
 
+/// 延迟初始化配置缓存，并返回其只读锁。
 fn cached() -> RwLockReadGuard<'static, Config> {
-    CONFIG
-        .get_or_init(|| RwLock::new(read_config()))
-        .read()
-        .expect("configuration cache lock is poisoned")
+    let lock = CONFIG.get_or_init(|| RwLock::new(read_config()));
+    match lock.read() {
+        Ok(guard) => guard,
+        Err(poisoned) => {
+            warn!("Configuration cache lock was poisoned; recovering current configuration");
+            lock.clear_poison();
+            poisoned.into_inner()
+        }
+    }
 }
 
+/// 返回当前可执行文件同目录下的配置文件路径。
 fn exe_config_path() -> Option<std::path::PathBuf> {
     let exe = env::current_exe().ok()?;
     Some(exe.parent()?.join("config.toml"))
 }
 
-/* 检测物理/逻辑 CPU 核心数，作为默认并发基数和默认配置模板的占位值 */
+/// 检测可用 CPU 数量，供默认并发配置使用。
 fn detect_cpu_cores() -> u8 {
     match thread::available_parallelism() {
         Ok(threads) => {
@@ -82,37 +93,49 @@ fn detect_cpu_cores() -> u8 {
     }
 }
 
+/// 程序的顶层配置。
 #[derive(serde::Deserialize, serde::Serialize, Clone, Default)]
 pub struct Config {
+    /// HTTP 服务和监听相关设置。
     pub server: Option<ServerConfig>,
+    /// 路由启用状态及缓存间隔设置。
     pub routes: Option<RoutesConfig>,
+    /// 浏览器 Cookie 导出设置。
     pub cookie: Option<CookieConfig>,
 }
 
+/// HTTP 服务相关配置，对应 `config.toml` 的 `[server]` 段。
 #[derive(serde::Deserialize, serde::Serialize, Clone, Default)]
 pub struct ServerConfig {
+    /// HTTP 服务监听端口，默认 `7878`。
     pub port: Option<u16>,
+    /// 并发基数；运行时上限为该值的两倍。
     pub max_concurrent: Option<u32>,
+    /// 配置的上游请求超时秒数，默认 `60`。
     pub timeout: Option<u64>,
-    /* 是否开放 /status 状态页（默认 false 关闭） */
+    /// 是否开放 `/status` 状态页，默认关闭。
     pub status_route: Option<bool>,
-    /* 额外的 AF_UNIX 监听地址（如 "/run/rssust.sock"）；空或未配置则只监听 TCP */
+    /// 可选的 AF_UNIX 监听地址；未配置或为空时不启用。
     pub unix_socket: Option<String>,
 }
 
+/// 路由管理配置，对应 `config.toml` 的 `[routes]` 段。
 #[derive(serde::Deserialize, serde::Serialize, Clone, Default)]
 pub struct RoutesConfig {
+    /// 被禁用的路由名称列表。
     pub disabled: Option<Vec<String>>,
-    /// 路由名 -> 缓存/限流间隔（秒）
+    /// 路由名称到上游响应缓存间隔（秒）的映射。
     pub rate_limit: Option<HashMap<String, u64>>,
 }
 
+/// Cookie 导出配置，对应 `config.toml` 的 `[cookie]` 段。
 #[derive(serde::Deserialize, serde::Serialize, Clone, Default)]
 pub struct CookieConfig {
-    /// 需要导出的网址列表（`rssust cookie <browser>` 会导出这些站点的 cookies）
+    /// Cookie 导出时需要访问的站点来源列表。
     pub origins: Option<Vec<String>>,
 }
 
+/// 将配置序列化为 TOML 并写入指定路径。
 fn write_config(path: &Path, config: &Config) -> anyhow::Result<()> {
     let content = toml::to_string_pretty(config)?;
     fs::write(path, content)
@@ -120,6 +143,7 @@ fn write_config(path: &Path, config: &Config) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// 在锁保护下更新配置副本，写入文件后再替换运行时缓存。
 fn update_config_and_save(
     cache: &RwLock<Config>,
     path: &Path,
@@ -152,7 +176,7 @@ pub fn update_and_save(update: impl FnOnce(&mut Config)) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// 用传入的完整配置替换当前配置并保存。
+/// 用传入的完整配置替换当前配置、写入文件并刷新运行时缓存。
 pub fn save_and_reload(config: Config) -> anyhow::Result<()> {
     update_and_save(move |current| *current = config)
 }
@@ -162,6 +186,7 @@ pub fn current_config_toml() -> anyhow::Result<String> {
     Ok(toml::to_string_pretty(&*cached())?)
 }
 
+/// 返回 HTTP 服务端口；未配置时使用 `7878`。
 pub fn server_port() -> u16 {
     cached()
         .server
@@ -170,7 +195,9 @@ pub fn server_port() -> u16 {
         .unwrap_or(7878)
 }
 
-///并发上限：max_concurrent * 2（默认 CPU 核心数 * 2）
+/// 返回请求并发许可上限。
+///
+/// 配置值会乘以二；未配置时使用可用 CPU 数量作为基数，最小上限为 1。
 pub fn max_concurrent() -> u32 {
     let base = cached()
         .server
@@ -180,7 +207,7 @@ pub fn max_concurrent() -> u32 {
     base.saturating_mul(2).max(1)
 }
 
-///上游请求超时（秒）
+/// 返回配置的上游请求超时时长；未配置时使用 60 秒。
 pub fn request_timeout() -> Duration {
     Duration::from_secs(
         cached()
@@ -191,6 +218,7 @@ pub fn request_timeout() -> Duration {
     )
 }
 
+/// 判断指定路由是否出现在禁用列表中。
 pub fn is_route_disabled(route: &str) -> bool {
     cached()
         .routes
@@ -208,7 +236,7 @@ pub fn rate_limit_secs(route: &str) -> Option<u64> {
         .and_then(|m| m.get(route).copied())
 }
 
-/// `rssust cookie` 需要导出的网址列表（`[cookie].origins`）。
+/// 返回 Cookie 导出使用的站点来源列表；未配置时返回空列表。
 pub fn cookie_origins() -> Vec<String> {
     cached()
         .cookie
@@ -218,7 +246,7 @@ pub fn cookie_origins() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// 是否开放 `/status` 状态页（`[server] status_route`，默认 false=关闭）
+/// 判断是否开放 `/status` 状态页；未配置时默认关闭。
 pub fn status_route_enabled() -> bool {
     cached()
         .server
@@ -227,7 +255,7 @@ pub fn status_route_enabled() -> bool {
         .unwrap_or(false)
 }
 
-/// 可选的 AF_UNIX 监听地址（`[server] unix_socket`）；`None` 表示未启用。
+/// 返回修剪空白后的 AF_UNIX 监听地址；未配置或为空时返回 `None`。
 pub fn unix_socket() -> Option<String> {
     cached()
         .server

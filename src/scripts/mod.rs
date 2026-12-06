@@ -134,7 +134,10 @@ fn table_state() -> std::sync::MutexGuard<'static, ScriptTable> {
         })
         .lock()
         .unwrap_or_else(|p| p.into_inner());
-    if guard.last_scan.is_none() || guard.last_scan.unwrap().elapsed().gt(&REFRESH_INTERVAL) {
+    if guard
+        .last_scan
+        .is_none_or(|last_scan| last_scan.elapsed() > REFRESH_INTERVAL)
+    {
         let root = scripts_root();
         let mut entries = HashMap::new();
         let mut files = Vec::new();
@@ -146,11 +149,11 @@ fn table_state() -> std::sync::MutexGuard<'static, ScriptTable> {
                 .and_then(|m| m.modified())
                 .unwrap_or(SystemTime::UNIX_EPOCH);
             /* mtime 未变则沿用旧条目，含已编译的 AST */
-            if let Some(old) = guard.entries.get(&route) {
-                if old.mtime == mtime {
-                    entries.insert(route, old.clone());
-                    continue;
-                }
+            if let Some(old) = guard.entries.get(&route)
+                && old.mtime == mtime
+            {
+                entries.insert(route, old.clone());
+                continue;
             }
             let content = match std::fs::read_to_string(&f) {
                 Ok(c) => c,

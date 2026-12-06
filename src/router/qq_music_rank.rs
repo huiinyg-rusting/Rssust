@@ -5,14 +5,15 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 /// QQ 音乐排行榜。
-/// 上游：https://u.y.qq.com/cgi-bin/musicu.fcg 网页端公开 API（GetAll + GetDetail），
+/// 上游：<https://u.y.qq.com/cgi-bin/musicu.fcg> 网页端公开 API（GetAll + GetDetail），
 /// u.y.qq.com 无 robots.txt（404 视为允许），QQ音乐也没有官方 RSS。
 /// 两步请求：
 ///   1. GetAll(type=2) 拉全部榜单元信息（标题/期号 period/更新时间）
 ///   2. GetDetail 按榜单 id + period 拉歌曲明细
+///
 /// 参数：
-///  - id：榜单 topId，默认 26（热歌榜）；常用：62 飙升榜 / 27 新歌榜 / 4 流行指数榜 /
-///        5 内地榜 / 3 欧美榜 / 16 韩国榜 / 17 日本榜 等，完整清单见 GetAll 接口
+/// - id：榜单 topId，默认 26（热歌榜）；常用 62 飙升榜、27 新歌榜、4 流行指数榜、
+///   5 内地榜、3 欧美榜、16 韩国榜、17 日本榜等，完整清单见 GetAll 接口
 ///  - limit：返回条数，默认 30，最大 100（榜单本身约 100~300 首）
 ///
 /// 限流：建议配置 routes.rate_limit["/qq_music_rank"] = 600

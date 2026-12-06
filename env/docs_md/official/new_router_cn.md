@@ -160,7 +160,7 @@ pub async fn get(para: HashMap<String,String>) -> Result<String, Error> {
 ```
 写好后按下面「注册」两步操作，`cargo build` 一下，跑起来访问 `/my_test` 就能看到你的 RSS 了。如果上游是 HTML 而非 JSON，把第 3 步换成 `scraper` 解析（注意上面第 3、4 条错误）。
 
-项目封装了一些方便用户的函数，可以在src/easyuser.rs查看，或者在[easyuser_cn.html](easyuser_cn.md)查看
+项目封装了一些方便用户的函数，兼容门面位于 `src/easyuser.rs`，实现按职责拆分在 `src/easyuser/`，详见[easyuser_cn.html](easyuser_cn.md)。
 具体的程序逻辑就由你自己编写吧。
 ### 写完怎么注册呢？
 1. 在 `/src/router/mod.rs` 中，按字母序新增一行 `pub mod 你的路由名;`

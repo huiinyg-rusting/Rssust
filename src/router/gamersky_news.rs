@@ -12,6 +12,7 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
         r#"(?s)class="tt" href="([^"]+)" target="_blank" title="([^"]*)".*?<div class="time">([^<]+)</div>"#,
     )
     .expect("gamersky 正则编译失败");
+    let date_time_re = Regex::new(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$").expect("日期正则编译失败");
 
     let mut item_vec = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -22,10 +23,7 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
             continue;
         }
         let date = &caps[3];
-        let pub_date = if Regex::new(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
-            .unwrap()
-            .is_match(date)
-        {
+        let pub_date = if date_time_re.is_match(date) {
             datetime_str_to_rss(&format!("{}:00", date)).unwrap_or_else(now)
         } else {
             now()

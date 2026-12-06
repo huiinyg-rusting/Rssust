@@ -1,9 +1,12 @@
+//! 将 Markdown 路由文档整理成导航、路由清单和可浏览的 HTML 文档。
+
 use anyhow::Error;
 use mdbook::MDBook;
 use mdbook::config::Config;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
+/// 读取现有路由清单中的分组和路由名到分组的映射。
 fn parse_api_groups(api_path: &Path) -> (Vec<String>, HashMap<String, String>) {
     let mut groups = Vec::new();
     let mut map = HashMap::new();
@@ -29,6 +32,7 @@ fn parse_api_groups(api_path: &Path) -> (Vec<String>, HashMap<String, String>) {
     (groups, map)
 }
 
+/// 从路由 Markdown 文件中提取简介；没有简介或无法读取时返回空字符串。
 fn md_intro(path: &Path) -> String {
     let content = match std::fs::read_to_string(path) {
         Ok(s) => s,
@@ -42,6 +46,7 @@ fn md_intro(path: &Path) -> String {
     String::new()
 }
 
+/// 收集指定目录下的路由 Markdown 文件名，排除 `SUMMARY.md`。
 fn collect_route_names(source_root: &Path) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     let entries = match std::fs::read_dir(source_root) {
@@ -51,7 +56,10 @@ fn collect_route_names(source_root: &Path) -> BTreeSet<String> {
     for entry in entries.flatten() {
         let path = entry.path();
         if path.extension().is_some_and(|e| e == "md") {
-            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            let Some(stem) = path.file_stem() else {
+                continue;
+            };
+            let name = stem.to_string_lossy().to_string();
             if name != "SUMMARY" {
                 names.insert(name);
             }
@@ -60,7 +68,9 @@ fn collect_route_names(source_root: &Path) -> BTreeSet<String> {
     names
 }
 
-/* script_names 里的路由归到独立分组，不跟内置路由混在 Other 里 */
+/// 根据路由文档生成 `official/routes.md`，并保留已有分组信息。
+///
+/// `script_names` 中的路由会单独归入脚本路由分组。
 fn generate_api_file(source_root: &Path, script_names: &BTreeSet<String>) -> Result<(), Error> {
     let api_path = source_root.join("official/routes.md");
     let (_, group_map) = parse_api_groups(&api_path);
@@ -99,6 +109,7 @@ fn generate_api_file(source_root: &Path, script_names: &BTreeSet<String>) -> Res
     Ok(())
 }
 
+/// 从 `src/router/mod.rs` 读取已声明的路由模块名。
 fn routes_from_mod(src_root: &Path) -> BTreeSet<String> {
     let path = src_root.join("router/mod.rs");
     let content = match std::fs::read_to_string(path) {
@@ -118,6 +129,7 @@ fn routes_from_mod(src_root: &Path) -> BTreeSet<String> {
     set
 }
 
+/// 从 `src/request_rules.rs` 的 `routes!` 注册表读取路由名。
 fn routes_from_routes_macro(src_root: &Path) -> BTreeSet<String> {
     let path = src_root.join("request_rules.rs");
     let content = match std::fs::read_to_string(path) {
@@ -147,6 +159,7 @@ fn routes_from_routes_macro(src_root: &Path) -> BTreeSet<String> {
     set
 }
 
+/// 比对源代码中的路由声明、注册表和文档，返回所有不一致项。
 fn check_route_consistency(exe_dir: &Path) -> Vec<String> {
     let src_root = exe_dir.parent().unwrap_or(exe_dir).join("src");
     let doc_routes = collect_route_names(&exe_dir.join("docs_md"));
@@ -179,17 +192,19 @@ fn check_route_consistency(exe_dir: &Path) -> Vec<String> {
     issues
 }
 
-/* 生成 SUMMARY.md：官方文档 + 目录下全部路由文档 */
+/// 生成包含官方文档和路由文档链接的 mdBook `SUMMARY.md`。
 fn build_summary(root: &Path, official_dir: &Path) -> String {
     let mut summary = String::from("# 官方文档\n");
     let mut official_names: Vec<String> = Vec::new();
-    if official_dir.is_dir() {
-        if let Ok(rd) = std::fs::read_dir(official_dir) {
-            for entry in rd.flatten() {
-                let path = entry.path();
-                if path.extension().is_some_and(|e| e == "md") {
-                    official_names.push(path.file_stem().unwrap().to_string_lossy().to_string());
-                }
+    if official_dir.is_dir()
+        && let Ok(rd) = std::fs::read_dir(official_dir)
+    {
+        for entry in rd.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "md")
+                && let Some(stem) = path.file_stem()
+            {
+                official_names.push(stem.to_string_lossy().to_string());
             }
         }
     }
@@ -204,7 +219,10 @@ fn build_summary(root: &Path, official_dir: &Path) -> String {
         for entry in rd.flatten() {
             let path = entry.path();
             if path.extension().is_some_and(|e| e == "md") {
-                let name = path.file_stem().unwrap().to_string_lossy().to_string();
+                let Some(stem) = path.file_stem() else {
+                    continue;
+                };
+                let name = stem.to_string_lossy().to_string();
                 if name != "SUMMARY" {
                     route_names.push(name);
                 }
@@ -218,7 +236,7 @@ fn build_summary(root: &Path, official_dir: &Path) -> String {
     summary
 }
 
-/* 递归复制目录（构建用的临时文档源） */
+/// 递归复制目录及其文件。
 fn copy_dir(src: &Path, dst: &Path) -> Result<(), Error> {
     std::fs::create_dir_all(dst)?;
     for entry in std::fs::read_dir(src)? {
@@ -234,8 +252,15 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+/// 生成路由清单和文档 HTML，并检查路由声明、注册表与文档的一致性。
+///
+/// 文档源文件和输出目录均相对于当前可执行文件所在目录。
 pub fn doc_generate() -> Result<(), Error> {
-    let exe_dir = std::env::current_exe()?.parent().unwrap().to_path_buf();
+    let exe_path = std::env::current_exe()?;
+    let exe_dir = exe_path
+        .parent()
+        .ok_or_else(|| Error::msg("executable path has no parent directory"))?
+        .to_path_buf();
     let source_root = exe_dir.join("docs_md");
     let build_dir = exe_dir.join("docs");
     /* 脚本文档不落 docs_md，先拷一份到 .docbuild 供 mdbook 构建 */
@@ -294,7 +319,10 @@ pub fn doc_generate() -> Result<(), Error> {
             let entry = entry?;
             let path = entry.path();
             if path.extension().is_some_and(|e| e == "html") {
-                let dest = build_dir.join(path.file_name().unwrap());
+                let Some(file_name) = path.file_name() else {
+                    continue;
+                };
+                let dest = build_dir.join(file_name);
                 std::fs::rename(&path, &dest)?;
             }
         }

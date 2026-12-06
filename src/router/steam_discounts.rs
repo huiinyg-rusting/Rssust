@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 /// Steam 特惠（对应 RSSHub 的 Steam 特惠类路由）。
-/// 上游：https://store.steampowered.com/api/featuredcategories 官方公开 JSON，
+/// 上游：<https://store.steampowered.com/api/featuredcategories> 官方公开 JSON，
 /// 该接口不在 robots.txt 的 Disallow 列表中，Steam 也没有官方 RSS。
 /// 数据来源是首页“特惠”区（specials），一次约 10 条。
 /// 参数：

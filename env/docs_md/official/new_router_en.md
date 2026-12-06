@@ -165,7 +165,7 @@ After writing it, follow the two registration steps below, run `cargo build`, st
 
 For the full pattern of scraping an HTML list page (blogs / news sites without official RSS) — date parsing, sorting, dedup, and XML sanitizing — see the "HTML list-page scraping (practical)" section in `easyuser_cn.md`, and the reference implementations `cohere_blog`, `groq_blog`, `fireworks_blog`, `cognition_blog`.
 
-The project has encapsulated some convenient functions for users, which you can check in `src/easyuser.rs` or view at [easyuser_cn.html](easyuser_cn.md).
+The project provides convenient helper functions through the compatibility facade in `src/easyuser.rs`; implementations are split by responsibility under `src/easyuser/`. See [easyuser_cn.html](easyuser_cn.md).
 
 The specific program logic is up to you to write.
 

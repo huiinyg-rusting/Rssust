@@ -1,8 +1,11 @@
+//! 从本机浏览器导出 Cookie，并合并保存到程序目录下的 `cookies.json`。
+
 use cookie_scoop::{BrowserName, CookieSameSite, GetCookiesOptions, get_cookies};
 use std::fs;
 use std::io;
 use std::path::PathBuf;
 
+/// 读取已有 Cookie JSON；文件缺失、为空或无法解析时返回空列表。
 fn read_existing_cookies(path: &PathBuf) -> Vec<serde_json::Value> {
     if !path.exists() {
         return Vec::new();
@@ -17,6 +20,9 @@ fn read_existing_cookies(path: &PathBuf) -> Vec<serde_json::Value> {
     serde_json::from_str(&text).unwrap_or_default()
 }
 
+/// 从指定浏览器读取 Cookie，与程序目录中已有 Cookie 合并后写入 `cookies.json`。
+///
+/// 导出站点由配置中的 Cookie origins 和已有 Cookie 域名共同确定。
 pub async fn extract_cookies_to_json(target_browser: BrowserName) -> Result<(), io::Error> {
     let exe_path = std::env::current_exe().map_err(io::Error::other)?;
     let exe_dir = exe_path.parent().ok_or_else(|| {

@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 /// 抖音热搜榜。
-/// 上游：https://www.douyin.com/aweme/v1/web/hot/search/list/ 网页端公开 JSON，
+/// 上游：<https://www.douyin.com/aweme/v1/web/hot/search/list/> 网页端公开 JSON，
 /// 该路径不在 robots.txt 的 Disallow 列（douyin 未设置 `User-agent: *` 组），抖音也没有官方 RSS。
 /// 返回当前热搜词约 50 条，含热度值、榜单标签关联封面。
 /// 参数：
@@ -110,7 +110,7 @@ fn thousands(n: i64) -> String {
     let s = n.abs().to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);

@@ -17,6 +17,10 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
         r#"<span class="titl">.*?<a class="[^"]*" href="([^"]+\.htm)"[^>]*>([^<]+)</a></span><span class="([^"]*)"[^>]*>([^<]+)</span>"#,
     )
     .expect("mydrivers 正则编译失败");
+    let today_time_re = Regex::new(r"^(\d{2}):(\d{2})$").expect("时分正则编译失败");
+    let full_date_time_re =
+        Regex::new(r"^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$").expect("完整日期正则编译失败");
+    let day_of_month_re = Regex::new(r"^(\d{1,2})日$").expect("日期正则编译失败");
 
     let today = Local::now();
     let mut item_vec = Vec::new();
@@ -29,12 +33,8 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
         let class = &caps[3];
         let text = caps[4].trim();
         let pub_date = if class.contains("today")
-            && Regex::new(r"^(\d{2}):(\d{2})$").unwrap().is_match(text)
+            && let Some(caps2) = today_time_re.captures(text)
         {
-            let caps2 = Regex::new(r"^(\d{2}):(\d{2})$")
-                .unwrap()
-                .captures(text)
-                .unwrap();
             rss_datetime(&format!(
                 "{}-{:02}-{:02} {}:{}:00",
                 today.year(),
@@ -43,18 +43,12 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
                 &caps2[1],
                 &caps2[2]
             ))
-        } else if let Some(caps2) = Regex::new(r"^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$")
-            .ok()
-            .and_then(|re| re.captures(text))
-        {
+        } else if let Some(caps2) = full_date_time_re.captures(text) {
             rss_datetime(&format!(
                 "{}-{}-{} {}:{}:00",
                 &caps2[1], &caps2[2], &caps2[3], &caps2[4], &caps2[5]
             ))
-        } else if let Some(caps2) = Regex::new(r"^(\d{1,2})日$")
-            .ok()
-            .and_then(|re| re.captures(text))
-        {
+        } else if let Some(caps2) = day_of_month_re.captures(text) {
             rss_datetime(&format!(
                 "{}-{:02}-{:02} 00:00:00",
                 today.year(),

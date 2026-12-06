@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 /// 微博热搜榜（对应 RSSHub /weibo/search/hot）。
-/// 上游：https://weibo.com/ajax/side/hotSearch （公开 JSON 接口，无需登录）
+/// 上游：<https://weibo.com/ajax/side/hotSearch>（公开 JSON 接口，无需登录）
 /// 参数：
 ///  - limit：返回条数，默认 50（上游一次返回 50 条）
 ///  - hotgov：是否包含置顶话题（bool，默认 false）

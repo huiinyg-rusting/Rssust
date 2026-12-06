@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 /// Epic 免费游戏（对应 RSSHub /epicgames/freegames）。
-/// 上游：https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions
+/// 上游：<https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions>
 /// 官方公开 JSON（Epic 商店前端自用），无官方 RSS，该域名无 robots 限制。
 /// 只挑“0 折扣”的促销窗口：当前可领的排前面，其次是将要免费的。
 /// 参数：

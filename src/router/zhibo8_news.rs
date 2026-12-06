@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 
 /// 直播吧新闻（对应 RSSHub 的 8 系列体育资讯路由思路）。
-/// 上游：https://news.zhibo8.com/{channel}/ 纯 HTML 列表（无官方 RSS，robots.txt 为 404 无限制）。
+/// 上游：<https://news.zhibo8.com/{channel}/> 纯 HTML 列表（无官方 RSS，robots.txt 为 404 无限制）。
 /// 列表聚合了多个栏目，同一篇新闻会重复出现，这里按链接去重后取前 limit 条。
 /// 参数：
 ///  - channel：栏目，默认 nba，可选 zuqiu（足球）/ dianjing（电竞）/ other

@@ -1,12 +1,11 @@
+//! 初始化应用日志，并将依赖库的 `log` 日志桥接到 `tracing`。
+
 use tracing_subscriber::EnvFilter;
 
 /// 初始化日志系统。
 ///
-/// Our own code uses `tracing` macros directly (`tracing::warn!`, `tracing::error!`, etc.).
-/// Third-party dependencies (reqwest, hyper, etc.) still use the `log` crate.
-/// The `tracing-log` `LogTracer` bridges them into the `tracing-subscriber` fmt layer.
-///
-/// Log level is controlled by the `RUST_LOG` environment variable, default `info`.
+/// 日志级别由 `RUST_LOG` 环境变量控制，未设置或格式无效时默认为 `info`。
+/// 应用自身的 `tracing` 日志和依赖库通过 `LogTracer` 转发的 `log` 日志都会输出。
 pub fn init() {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
 

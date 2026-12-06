@@ -5,10 +5,11 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 /// lobste.rs 热门/最新文章（对应 RSSHub /lobste.rs 系列）。
-/// 上游：https://lobste.rs 公开 JSON 接口：
-///  - 热门：https://lobste.rs/hottest.json
-///  - 最新：https://lobste.rs/newest.json
-///  - 标签：https://lobste.rs/t/{tag}.json（仅热门排序）
+/// 上游：<https://lobste.rs> 公开 JSON 接口：
+///  - 热门：<https://lobste.rs/hottest.json>
+///  - 最新：<https://lobste.rs/newest.json>
+///  - 标签：<https://lobste.rs/t/{tag}.json>（仅热门排序）
+///
 /// 参数：
 ///  - sort：hot（默认）/ newest
 ///  - tag：可选，只取某标签，如 rust

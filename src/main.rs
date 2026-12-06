@@ -1,9 +1,12 @@
+//! Rssust 二进制入口：处理 CLI 命令并启动 TCP/可选 Unix socket 服务。
+
 use std::env;
 use tokio::net::TcpListener;
 use tracing::{error, info, warn};
 
 use rssust::{config, connect::handle_connection};
 
+/// 初始化配置与日志，处理命令行，并在需要时启动 HTTP 服务。
 #[tokio::main]
 async fn main() {
     rssust::logger::init();
@@ -94,7 +97,9 @@ async fn main() {
     info!("Server stopped.");
 }
 
-/// 启动可选的 AF_UNIX 监听；返回监听任务的句柄。返回 `None` 表示未配置。
+/// 启动可选的 AF_UNIX 监听并返回监听任务句柄。
+///
+/// 未配置 socket 路径时返回 `None`；路径被普通文件占用或监听无法创建时记录错误并退出。
 #[cfg(unix)]
 fn start_unix_listener(path: Option<String>) -> Option<tokio::task::JoinHandle<()>> {
     use std::os::unix::fs::{FileTypeExt, PermissionsExt};
@@ -150,6 +155,7 @@ fn start_unix_listener(path: Option<String>) -> Option<tokio::task::JoinHandle<(
     }))
 }
 
+/// 移除服务关闭后遗留的 Unix socket 文件。
 #[cfg(unix)]
 fn remove_unix_socket(path: &str) {
     match std::fs::remove_file(path) {

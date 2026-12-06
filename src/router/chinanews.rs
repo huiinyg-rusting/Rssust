@@ -59,13 +59,17 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
                 description = div.inner_html();
             }
 
-            if let Some(cap) = re_date.captures(&detail_html) {
-                let date_str = cap.get(1).unwrap().as_str();
+            if let Some(cap) = re_date.captures(&detail_html)
+                && let Some(date_str) = cap.get(1).map(|capture| capture.as_str())
+            {
                 pub_date = chinese_date_to_parse(date_str).unwrap_or_else(now);
             }
 
             if let Some(cap) = re_source.captures(&detail_html) {
-                author = cap.get(1).unwrap().as_str().trim().to_string();
+                author = cap
+                    .get(1)
+                    .map(|capture| capture.as_str().trim().to_string())
+                    .unwrap_or_default();
             }
         }
 

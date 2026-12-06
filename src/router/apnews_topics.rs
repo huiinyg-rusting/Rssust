@@ -17,6 +17,8 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
     // AP 已上 Cloudflare 反爬，普通 reqwest 抓不到，改用浏览器指纹伪装抓取；
     // Cloudflare 偶尔回壳页("Just a moment")，检测到就重试
     let mut links: Vec<String> = Vec::new();
+    let article_link = regex::Regex::new(r#"href="(https://apnews\.com/article/[^"]+)"#)
+        .expect("AP News 文章链接正则编译失败");
     for attempt in 0..6 {
         if let Ok(html) = fetch_browser_get_with_headers(
             &hub_url,
@@ -30,20 +32,16 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
             ],
         )
         .await
+            && !is_cloudflare_shell(&html)
         {
-            if !is_cloudflare_shell(&html) {
-                for m in regex::Regex::new(r#"href="(https://apnews\.com/article/[^"]+)"#)
-                    .unwrap()
-                    .captures_iter(&html)
-                {
-                    let url = m[1].to_string();
-                    if !links.contains(&url) {
-                        links.push(url);
-                    }
+            for m in article_link.captures_iter(&html) {
+                let url = m[1].to_string();
+                if !links.contains(&url) {
+                    links.push(url);
                 }
-                if !links.is_empty() {
-                    break;
-                }
+            }
+            if !links.is_empty() {
+                break;
             }
         }
         if attempt < 5 {
@@ -65,7 +63,9 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
         let ua = UA.to_string();
         let referer = hub_url.clone();
         handles.push(tokio::spawn(async move {
-            let _permit = semaphore.acquire().await.unwrap();
+            let Ok(_permit) = semaphore.acquire().await else {
+                return None;
+            };
             build_article_item(&link, &ua, &referer).await
         }));
     }

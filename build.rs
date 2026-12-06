@@ -84,21 +84,21 @@ fn track_git_metadata(manifest_dir: &Path) {
 
     let head = git_dir.join("HEAD");
     println!("cargo:rerun-if-changed={}", head.display());
-    if let Ok(contents) = fs::read_to_string(&head) {
-        if let Some(reference) = contents.trim().strip_prefix("ref: ") {
-            println!(
-                "cargo:rerun-if-changed={}",
-                git_dir.join(reference).display()
-            );
-            println!(
-                "cargo:rerun-if-changed={}",
-                git_dir.join("refs/heads").display()
-            );
-            println!(
-                "cargo:rerun-if-changed={}",
-                git_dir.join("packed-refs").display()
-            );
-        }
+    if let Ok(contents) = fs::read_to_string(&head)
+        && let Some(reference) = contents.trim().strip_prefix("ref: ")
+    {
+        println!(
+            "cargo:rerun-if-changed={}",
+            git_dir.join(reference).display()
+        );
+        println!(
+            "cargo:rerun-if-changed={}",
+            git_dir.join("refs/heads").display()
+        );
+        println!(
+            "cargo:rerun-if-changed={}",
+            git_dir.join("packed-refs").display()
+        );
     }
 }
 
@@ -144,10 +144,9 @@ fn direct_dependencies(lockfile: &Path) -> String {
             let package_version = package.get("version").and_then(toml::Value::as_str);
             if package_name == Some(name)
                 && version.is_none_or(|version| package_version == Some(version))
+                && let Some(version) = package_version
             {
-                if let Some(version) = package_version {
-                    resolved.insert(format!("{name} {version}"));
-                }
+                resolved.insert(format!("{name} {version}"));
             }
         }
     }

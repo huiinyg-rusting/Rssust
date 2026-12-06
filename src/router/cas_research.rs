@@ -16,8 +16,11 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
 
     let mut item_vec = Vec::new();
     for caps in re.captures_iter(&body) {
-        let href = caps.get(1).unwrap().as_str();
-        let title = caps.get(2).unwrap().as_str().trim().to_string();
+        let (Some(href), Some(title)) = (caps.get(1), caps.get(2)) else {
+            continue;
+        };
+        let href = href.as_str();
+        let title = title.as_str().trim().to_string();
         if title.is_empty() {
             continue;
         }
@@ -28,12 +31,18 @@ pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
                 let s = &d[1];
                 format!("{}-{}-{} 00:00:00", &s[0..4], &s[4..6], &s[6..8])
             }
-            None => format!(
-                "{}-{}-{} 00:00:00",
-                caps.get(3).unwrap().as_str(),
-                caps.get(4).unwrap().as_str(),
-                caps.get(5).unwrap().as_str()
-            ),
+            None => {
+                let (Some(year), Some(month), Some(day)) = (caps.get(3), caps.get(4), caps.get(5))
+                else {
+                    continue;
+                };
+                format!(
+                    "{}-{}-{} 00:00:00",
+                    year.as_str(),
+                    month.as_str(),
+                    day.as_str()
+                )
+            }
         };
         let link = resolve_url(href, PAGE_URL);
         let pub_date = datetime_str_to_rss(&date).unwrap_or_else(now);

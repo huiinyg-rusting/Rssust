@@ -56,7 +56,11 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
     let caps = re
         .captures(&body)
         .ok_or_else(|| anyhow!(HttpError::bad_gateway("百度热搜页面未找到数据")))?;
-    let raw_json = sanitize_json_escapes(caps.get(1).unwrap().as_str());
+    let raw_json = sanitize_json_escapes(
+        caps.get(1)
+            .ok_or_else(|| anyhow!(HttpError::bad_gateway("百度热搜数据格式无效")))?
+            .as_str(),
+    );
     let json: Value = serde_json::from_str(&raw_json)?;
     let cards = json
         .pointer("/data/cards")
@@ -124,9 +128,6 @@ mod tests {
             sanitize_json_escapes(r#"{"a":"x\-y","b":"\\-","c":"\n"}"#),
             r#"{"a":"x-y","b":"\\-","c":"\n"}"#
         );
-        assert_eq!(
-            serde_json::from_str::<Value>(&sanitize_json_escapes(r#"{"a":"x\-y"}"#)).is_ok(),
-            true
-        );
+        assert!(serde_json::from_str::<Value>(&sanitize_json_escapes(r#"{"a":"x\-y"}"#)).is_ok(),);
     }
 }

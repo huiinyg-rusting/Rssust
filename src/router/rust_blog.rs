@@ -5,7 +5,7 @@ use scraper::*;
 use std::collections::HashMap;
 
 /// Rust 官方博客最新文章（对应 RSSHub /rust/blog）。
-/// 上游：https://blog.rust-lang.org/ 首页的完整文章列表（纯 HTML 表格，含全部历史文章）。
+/// 上游：<https://blog.rust-lang.org/> 首页的完整文章列表（纯 HTML 表格，含全部历史文章）。
 /// 参数：
 ///  - limit：返回条数，默认 20，最大 100
 ///
