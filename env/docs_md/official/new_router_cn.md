@@ -110,7 +110,9 @@ for (title, href) in &items {
 
 > 小结：**凡是要 `await`，身边就不要有 `Html`/`Selector`/`ElementRef`**。看到 `not Send` 就回想这一条。
 >
-> 参考实现：`chinanews`、`stcn_article_list`、`bjnews_cat`、`eastday_24`、`solidot`、`guancha_headline`、`guanhai`、`ithome_ranking`、`jianshu_home` 这些路由就是按上面的模式写的。
+> 补充：如果只是抓**列表页本身**（不抓详情页），整个解析过程本来就没有 `.await`，不会触发这条错误。只有“解析列表 → 循环抓详情”这种交叉写法才会踩坑。能只抓列表页就别抓详情页，更快也更不容易被限流。
+>
+> 参考实现：`chinanews`、`stcn_article_list`、`bjnews_cat`、`eastday_24`、`solidot`、`guancha_headline`、`guanhai`、`ithome_ranking`、`jianshu_home` 这些路由就是按上面的模式写的；只抓列表页（不抓详情）的参考实现见 `cohere_blog`、`groq_blog`、`fireworks_blog`、`cognition_blog`。
 
 ### 一个完整的最小路由（JSON 接口版）
 
@@ -161,8 +163,8 @@ pub async fn get(para: HashMap<String,String>) -> Result<String, Error> {
 项目封装了一些方便用户的函数，可以在src/easyuser.rs查看，或者在[easyuser_cn.html](easyuser_cn.md)查看
 具体的程序逻辑就由你自己编写吧。
 ### 写完怎么注册呢？
-在 `/src/router/mod.rs` 中，在最后新建一行，写上 `pub mod 你的路由名;`
-然后再在 `src/request_rules.rs` 的 `routes! { ... }` 块中（按字母序）仿照其他条目添加一行：
+1. 在 `/src/router/mod.rs` 中，按字母序新增一行 `pub mod 你的路由名;`
+2. 在 `src/request_rules.rs` 的 `routes! { ... }` 块中（按字母序）仿照其他条目添加一行：
 ```rust
 ("/你的路由名", 你的路由名),
 ```
@@ -170,7 +172,7 @@ pub async fn get(para: HashMap<String,String>) -> Result<String, Error> {
 - `pub const ROUTES: &[&str]`（路由路径数组）与 `ROUTE_COUNT`（路由总数）
 - `pub async fn route_dispatch()`——内部用 `match url` 把路径分发到对应的 `你的路由名::get(...)` 函数
 
-所以**不要**手写 `match url` 分支，也不要改动宏里的写法。注册完运行 `./env/rssust docs` 会自动把新路由写进 `SUMMARY.md` 导航和 `official/routes.md` 路由清单。
+所以**不要**手写 `match url` 分支，也不要改动宏里的写法。注册完运行 `./env/rssust docs` 会做三方对账（比对 `mod.rs`、`request_rules.rs` 的 `routes!` 块、`docs_md/路由名.md`），并把新路由写进 `SUMMARY.md` 导航和 `official/routes.md` 路由清单；缺漏会输出 `DOC-ISS` 日志。
 ### 注册完怎么运行呢？
 我对二进制文件设置的一些**必要环境目录十分严苛**，`cookies.json`,`index`文件夹等，都必须在二进制文件同目录下，因此我创建了一个`env`文件夹，需要的环境都在里面。他应该是长这样的
 ```sh

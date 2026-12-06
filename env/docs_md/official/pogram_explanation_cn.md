@@ -245,7 +245,9 @@ pub async fn route_dispatch(
 2. 在 `src/router/mod.rs` 中添加 `pub mod 你的路由名;`
 3. 在 `src/request_rules.rs` 的 `routes! { ... }` 块中按字母序添加 `("/你的路由名", 你的路由名),` 条目（路径与模块名要一致）
 4. 在 `env/docs_md/` 下编写对应的路由文档 `.md` 文件
-5. 运行 `./env/rssust docs` 重新生成 SUMMARY（自动注册导航）与 `official/routes.md` 路由清单
+5. 运行 `./env/rssust docs` 重新生成 SUMMARY（自动注册导航）与 `official/routes.md` 路由清单（并做三方对账，缺漏输出 `DOC-ISS`）
+
+> 抓取 HTML 列表页（无官方 RSS 的博客/新闻站）的完整套路、日期解析、排序去重与清洗，见 [easyuser_cn.md](easyuser_cn.md) 的「HTML 列表页抓取（实战）」章节。可参考 `cohere_blog`、`groq_blog`、`fireworks_blog`、`cognition_blog` 四个路由的实现。
 
 # 文档生成器 - doc.rs
 

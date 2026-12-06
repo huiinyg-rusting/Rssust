@@ -293,9 +293,101 @@ fetch_reqwest_get_with_retry("https://api.example.com/data", &[("User-Agent", UA
 
 ---
 
+## HTML 列表页抓取（实战）
+
+很多上游（官方博客、新闻列表）没有 RSS，只能抓服务端渲染的 HTML。这类路由的固定套路是：**抓列表页 → scraper 解析出纯数据 → 逐条构建 RSS Item → 组装 Channel**。
+
+### 1. 只抓列表页、只解析一次
+
+列表页通常已经包含标题、链接、日期、摘要，**不要**再去抓详情页——既慢又容易触发上游限流。参考 `cohere_blog`、`groq_blog`、`fireworks_blog`、`cognition_blog`：
+
+```rust
+use crate::easyuser::*;
+use anyhow::{Error, Result, anyhow};
+use rss::*;
+use scraper::{Html, Selector};
+use std::collections::HashMap;
+
+pub async fn get(_para: HashMap<String, String>) -> Result<String, Error> {
+    let url = "https://example.com/blog";
+    let html = fetch_reqwest_get_with_retry(url, &[("User-Agent", UA_CHROME)]).await?;
+    let doc = Html::parse_document(&html);
+
+    // 选择器集中定义，便于上游改版时快速定位
+    let card_sel = Selector::parse("li.post-card").map_err(|_| anyhow!("选择器无效"))?;
+    let title_sel = Selector::parse("h2").map_err(|_| anyhow!("选择器无效"))?;
+    let date_sel = Selector::parse("time[datetime]").map_err(|_| anyhow!("选择器无效"))?;
+
+    let mut item_vec = Vec::new();
+    for card in doc.select(&card_sel) {
+        let Some(href) = card.value().attr("data-href") else { continue };
+        let title = card.select(&title_sel).next()
+            .map(|el| el.text().collect::<String>().trim().to_string())
+            .unwrap_or_default();
+        if title.is_empty() { continue; }
+        // datetime 属性是 ISO 日期时，取前 10 位按 %Y-%m-%d 解析
+        let pub_date = card.select(&date_sel).next()
+            .and_then(|el| el.value().attr("datetime"))
+            .and_then(|s| date_str_to_rss(&s[..10], "%Y-%m-%d", "+0000"));
+        // ...
+    }
+    // 组装 Channel 后返回 channel.to_string()
+}
+```
+
+### 2. 相对链接必须用 `resolve_url()`
+
+列表页里的 `href` 常常是 `/blog/xxx` 这种根相对路径，直接塞进 RSS 会让阅读器打不开。用 `resolve_url(href, 页面地址)` 转成绝对 URL：
+
+```rust
+let link = resolve_url(href, url);
+```
+
+### 3. 日期解析：优先用现成 helper
+
+| 上游日期形态 | 推荐函数 |
+|---|---|
+| `2026-12-03`（纯日期） | `date_str_to_rss(s, "%Y-%m-%d", "+0000")` |
+| `2026-12-03T12:00:00Z`（ISO/UTC） | `rfc3339_to_rss_utc(s)` 或先归一化再 `utc_str_to_rss()` |
+| `20 OCT, 2026` / `Dec 3, 2026` | `date_str_to_rss(s, "%d %b, %Y", "+0000")`（大小写不敏感时先 `to_lowercase()`） |
+| 时间戳（秒/毫秒） | `timestamp_to_rss(ts)` |
+| 实在解析不了 | `now()` 兜底，别让整条路由失败 |
+
+### 4. 排序与去重
+
+列表页常把置顶/精选文章排在最前，导致 feed 顺序不稳定。构建完 `item_vec` 后按 `pub_date` 倒序排一次：
+
+```rust
+item_vec.sort_by(|a, b| {
+    let key = |i: &Item| i.pub_date()
+        .and_then(|s| chrono::DateTime::parse_from_rfc2822(s).ok())
+        .map(|d| d.timestamp());
+    key(b).cmp(&key(a))
+});
+```
+
+同一篇文章有时会出现带/不带尾斜杠、带 `?utm=` 参数的多个链接，用 `HashSet<String>` 按归一化后的 link 去重。
+
+### 5. 输出前清洗
+
+标题、摘要里可能混入上游的控制字符，会让 RSS 变成非法 XML。构建 `title` / `description` 时过一遍 `sanitize_xml_text()`：
+
+```rust
+.title(Some(sanitize_xml_text(&title)))
+.description(Some(sanitize_xml_text(&description)))
+```
+
+### 6. 偶发连接失败用 `fetch_reqwest_get_with_retry()`
+
+部分上游（或对数据中心 IP）会间歇性断连/TLS 抖动，普通 `fetch_reqwest_get()` 一次失败就整条 500。对这类站点改用 `fetch_reqwest_get_with_retry()`（失败隔 2 秒重试一次），能显著降低 500 概率。参考 `fireworks_blog`、`cohere_blog`。
+
+---
+
 ## 开发者提示
 
 - 路由中必须导入 `use crate::easyuser::*;`
 - 从 JSON 提取字符串后记得用 `no_double_quotes()` 清理
 - 需要携带 Cookie 时，用 `fetch_reqwest_get_with_headers()` 配合 `load_cookie_header()`
 - **所有 fetch 调用都要加 `.await`**（`async fn`），且不要在持有 scraper 的 `Html`/`Selector`/`ElementRef` 时跨 `.await`（它们不是 `Send`），详见 `new_router_cn.md` 的同步转异步章节
+- HTML 列表页优先只抓列表、不抓详情；相对链接用 `resolve_url()`，日期用现成 helper，输出前用 `sanitize_xml_text()` 清洗
+- 对间歇性断连的站点用 `fetch_reqwest_get_with_retry()`；被 Cloudflare 等按 TLS 指纹拦截的站点用 `fetch_browser_get*()`

@@ -113,7 +113,9 @@ If you fetch a detail page and then need to parse it (or even fetch the next pag
 
 > TL;DR: **whenever you `.await`, don't hold `Html`/`Selector`/`ElementRef`**. If you see `not Send`, remember this.
 >
-> Reference implementations: `chinanews`, `stcn_article_list`, `bjnews_cat`, `eastday_24`, `solidot`, `guancha_headline`, `guanhai`, `ithome_ranking`, `jianshu_home` follow this pattern.
+> Note: if you only scrape the **list page itself** (no detail fetches), the whole parse has no `.await` and this error can't trigger. Only the "parse list → loop fetch details" crossing pattern hits it. Prefer list-only scraping — faster and less likely to get rate-limited.
+>
+> Reference implementations: `chinanews`, `stcn_article_list`, `bjnews_cat`, `eastday_24`, `solidot`, `guancha_headline`, `guanhai`, `ithome_ranking`, `jianshu_home` follow this pattern; list-only implementations: `cohere_blog`, `groq_blog`, `fireworks_blog`, `cognition_blog`.
 
 ### A complete minimal router (JSON endpoint version)
 
@@ -161,14 +163,15 @@ pub async fn get(para: HashMap<String,String>) -> Result<String, Error> {
 ```
 After writing it, follow the two registration steps below, run `cargo build`, start the server and visit `/my_test` to see your RSS. If your upstream serves HTML instead of JSON, replace step 3 with `scraper` parsing (watch out for errors 3 and 4 above).
 
+For the full pattern of scraping an HTML list page (blogs / news sites without official RSS) — date parsing, sorting, dedup, and XML sanitizing — see the "HTML list-page scraping (practical)" section in `easyuser_cn.md`, and the reference implementations `cohere_blog`, `groq_blog`, `fireworks_blog`, `cognition_blog`.
+
 The project has encapsulated some convenient functions for users, which you can check in `src/easyuser.rs` or view at [easyuser_cn.html](easyuser_cn.md).
 
 The specific program logic is up to you to write.
 
 ### How to register it after writing?
-In `/src/router/mod.rs`, add a new line at the end: `pub mod your_router_name;`
-
-Then in `src/request_rules.rs`, add one line (in alphabetical order) to the `routes! { ... }` block, following the pattern of other entries:
+1. In `/src/router/mod.rs`, add `pub mod your_router_name;` in alphabetical order
+2. In `src/request_rules.rs`, add one line (in alphabetical order) to the `routes! { ... }` block, following the pattern of other entries:
 ```rust
 ("/your_router_name", your_router_name),
 ```
@@ -176,7 +179,7 @@ The `routes!` macro generates:
 - `pub const ROUTES: &[&str]` (path array) and `ROUTE_COUNT` (total count)
 - `pub async fn route_dispatch()` — internally uses `match url` to dispatch each path to `your_router_name::get(...)`
 
-So **don't** hand-write a `match url` arm or change the macro shape. After registering, run `./env/rssust docs` and the new route is automatically written into `SUMMARY.md` and `official/routes.md`.
+So **don't** hand-write a `match url` arm or change the macro shape. After registering, run `./env/rssust docs`: it performs a three-way consistency check (`mod.rs`, the `routes!` block in `request_rules.rs`, and `docs_md/router_name.md`) and writes the new route into `SUMMARY.md` and `official/routes.md`. Missing pieces are reported as `DOC-ISS` log lines.
 
 ### How to run after registration?
 I'm very strict about the necessary environment directories for the binary file. Files like `cookies.json`, the `index` folder, etc., must be in the same directory as the binary file. Therefore, I created an `env` folder where all necessary environments are located. It should look like this:
