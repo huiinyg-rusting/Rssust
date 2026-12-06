@@ -19,10 +19,25 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
         count
     );
 
-    let json: Value = serde_json::from_str(fetch_reqwest_get(&api).await?.as_str())?;
-    let arr = json
-        .as_array()
-        .ok_or_else(|| anyhow!("NASA APOD 返回不是数组"))?;
+    let body = fetch_reqwest_get_with_retry(&api, &[]).await?;
+    let json: Value = serde_json::from_str(body.trim()).map_err(|e| {
+        let snippet: String = body.chars().take(120).collect();
+        anyhow!("NASA APOD 返回非 JSON: {} ({})", e, snippet)
+    })?;
+
+    let arr: Vec<Value> = if let Some(a) = json.as_array() {
+        a.clone()
+    } else if json.get("url").is_some() || json.get("title").is_some() {
+        vec![json]
+    } else if let Some(msg) = json["error"]["message"]
+        .as_str()
+        .or_else(|| json["msg"].as_str())
+    {
+        return Err(anyhow!("NASA APOD API 错误: {}", msg));
+    } else {
+        let snippet: String = body.chars().take(120).collect();
+        return Err(anyhow!("NASA APOD 返回格式异常: {}", snippet));
+    };
 
     let mut item_vec = Vec::new();
     for d in arr {

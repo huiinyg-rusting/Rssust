@@ -382,9 +382,11 @@ pub mod connect {
             .ok_or_else(|| anyhow!("Could not get executable directory"))?;
 
         match fs::read_to_string(&Path::new(&exe_dir.join("index/index.html"))).await {
-            std::result::Result::Ok(i) => Ok(i),
-
-            Err(i) => Err(anyhow!("{}:{}", "index.html", i.kind())),
+            Ok(i) => Ok(i),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Err(Error::from(HttpError::not_found("index.html not found")))
+            }
+            Err(e) => Err(anyhow!("{}:{}", "index.html", e.kind())),
         }
     }
     pub async fn show_doc(path: &str) -> Result<String, Error> {
