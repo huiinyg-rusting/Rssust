@@ -252,16 +252,24 @@
     中国科学院科研进展列表（服务端渲染 HTML，无官方 RSS，robots.txt 不存在视为允许；pubDate 取链接文件名 tYYYYMMDD 中的发布日期）
 - [cls_newsflash](../cls_newsflash.md)
     财联社实时电报快讯，支持频道过滤（全部/看盘/公告/基金要闻/港股/精选）
+- [cognition_blog](../cognition_blog.md)
+    Cognition 官方博客列表，页面服务端渲染直接提供标题、摘要与日期，无官方 RSS
+- [cohere_blog](../cohere_blog.md)
+    Cohere 官方博客列表，页面服务端渲染直接提供标题、摘要与日期，无官方 RSS
 - [dongqiudi_news](../dongqiudi_news.md)
     懂球帝新闻
 - [douyin_hot](../douyin_hot.md)
     抖音热搜榜，数据来自抖音网页端公开 JSON API；含热度值、上榜时间与话题封面图
 - [epicgames_free](../epicgames_free.md)
     Epic 游戏商城限时免费游戏，当前可领的排在前面，并可选附带“即将免费”预告；数据来自 Epic 商店前端公开 JSON 接口
+- [fireworks_blog](../fireworks_blog.md)
+    Fireworks AI 官方博客列表，页面服务端渲染直接提供标题、摘要与日期，无官方 RSS
 - [gamersky_news](../gamersky_news.md)
     游民星空（gamersky）游戏资讯列表（服务端渲染 HTML，无官方 RSS，robots.txt 仅禁 /indexbeta/）
 - [gelonghui_newsflash](../gelonghui_newsflash.md)
     格隆汇实时快讯，支持频道（全部/最热/A股/港股/AI 等）
+- [groq_blog](../groq_blog.md)
+    Groq 官方博客与新闻列表，页面服务端渲染直接提供标题、日期与分类，无官方 RSS
 - [jiemian_news](../jiemian_news.md)
     界面新闻（jiemian）要闻列表（服务端渲染 HTML，无官方 RSS，robots.txt 全允许）
 - [lobsters_hot](../lobsters_hot.md)

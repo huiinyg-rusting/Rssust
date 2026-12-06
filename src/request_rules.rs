@@ -7,8 +7,8 @@ use std::time::Duration;
 use tracing::{debug, warn};
 
 /* ShowToUser：路由处理完的“响应载体”，由 connect::render 按类型决定 Content-Type
- - Html: HTML 文本（首页/文档页）
- - Json: JSON 文本（状态接口）
+- Html: HTML 文本（首页/文档页）
+- Json: JSON 文本（状态接口）
 - Rss:  路由生成的 RSS XML
 - File: 二进制静态文件（css/js/图片/字体等），需附带 content_type */
 pub enum ShowToUser {
@@ -95,6 +95,8 @@ routes! {
     ("/chinanews", chinanews),
     ("/cls_hot", cls_hot),
     ("/cls_newsflash", cls_newsflash),
+    ("/cognition_blog", cognition_blog),
+    ("/cohere_blog", cohere_blog),
     ("/crates_new", crates_new),
     ("/defensenews_news", defensenews_news),
     ("/defenseone_news", defenseone_news),
@@ -110,6 +112,7 @@ routes! {
     ("/eastmoney_kuaixun", eastmoney_kuaixun),
     ("/eeo_kuaixun", eeo_kuaixun),
     ("/epicgames_free", epicgames_free),
+    ("/fireworks_blog", fireworks_blog),
     ("/gelonghui_home", gelonghui_home),
     ("/gelonghui_newsflash", gelonghui_newsflash),
     ("/github_advisor", github_advisor),
@@ -133,6 +136,7 @@ routes! {
     ("/github_trending", github_trending),
     ("/github_user_events", github_user_events),
     ("/github_user_repos", github_user_repos),
+    ("/groq_blog", groq_blog),
     ("/guancha_headline", guancha_headline),
     ("/guanhai", guanhai),
     ("/gamersky_news", gamersky_news),
