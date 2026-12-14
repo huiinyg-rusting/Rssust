@@ -190,10 +190,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # 只取各平台完整包；docs-html 是 docs job 的中间产物，别把它也压进 Release
       - name: Download packages
         uses: actions/download-artifact@v4
         with:
           path: packages
+          pattern: rssust-*
 
       # 压缩统一在这里做：只有 ubuntu runner 保证有 zip，
       # 省掉在三个 build job 里各写一份 archiver 分支
