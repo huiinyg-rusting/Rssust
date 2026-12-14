@@ -77,6 +77,7 @@ pub mod github_topic;
 pub mod github_trending;
 pub mod github_user_events;
 pub mod github_user_repos;
+pub mod glean_blog;
 pub mod groq_blog;
 pub mod guancha_headline;
 pub mod guanhai;

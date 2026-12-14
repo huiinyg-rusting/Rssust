@@ -173,6 +173,10 @@
 - [github_user_repos](../github_user_repos.md)
     GitHub 用户的仓库列表
 
+#### Glean
+- [glean_blog](../glean_blog.md)
+    Glean 官方博客列表，Webflow 服务端渲染直接提供标题、日期与摘要，无官方 RSS
+
 #### Guancha (观察者网)
 - [guancha_headline](../guancha_headline.md)
     观察者网头条

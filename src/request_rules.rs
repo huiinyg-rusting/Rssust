@@ -136,6 +136,7 @@ routes! {
     ("/github_trending", github_trending),
     ("/github_user_events", github_user_events),
     ("/github_user_repos", github_user_repos),
+    ("/glean_blog", glean_blog),
     ("/groq_blog", groq_blog),
     ("/guancha_headline", guancha_headline),
     ("/guanhai", guanhai),
