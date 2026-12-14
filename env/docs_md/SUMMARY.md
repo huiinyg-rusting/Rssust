@@ -106,6 +106,7 @@
 - [juejin_trending](juejin_trending.md)
 - [kali_blog](kali_blog.md)
 - [leiphone_newsflash](leiphone_newsflash.md)
+- [liquid_news](liquid_news.md)
 - [lobsters_hot](lobsters_hot.md)
 - [lwn](lwn.md)
 - [mittrchina](mittrchina.md)

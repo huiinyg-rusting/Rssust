@@ -151,6 +151,7 @@ routes! {
     ("/juejin_trending", juejin_trending),
     ("/kali_blog", kali_blog),
     ("/leiphone_newsflash", leiphone_newsflash),
+    ("/liquid_news", liquid_news),
     ("/lobsters_hot", lobsters_hot),
     ("/lwn", lwn),
     ("/mittrchina", mittrchina),

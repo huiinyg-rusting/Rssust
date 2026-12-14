@@ -91,6 +91,7 @@ pub mod juejin_pins;
 pub mod juejin_trending;
 pub mod kali_blog;
 pub mod leiphone_newsflash;
+pub mod liquid_news;
 pub mod lobsters_hot;
 pub mod lwn;
 pub mod mittrchina;

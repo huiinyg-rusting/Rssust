@@ -219,6 +219,10 @@
 - [leiphone_newsflash](../leiphone_newsflash.md)
     雷锋网业界资讯
 
+#### Liquid AI
+- [liquid_news](../liquid_news.md)
+    Liquid AI 官方新闻列表，服务端渲染直接提供标题与日期，无官方 RSS
+
 #### MIT Technology Review (麻省理工科技评论)
 - [mittrchina](../mittrchina.md)
     MIT Technology Review 麻省理工科技评论中文站
