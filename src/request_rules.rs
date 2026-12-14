@@ -177,6 +177,7 @@ routes! {
     ("/sina_finance", sina_finance),
     ("/smithsonianmag_news", smithsonianmag_news),
     ("/solidot", solidot),
+    ("/spacexsi_news", spacexsi_news),
     ("/stcn_article_list", stcn_article_list),
     ("/stcn_kx", stcn_kx),
     ("/stcn_rank", stcn_rank),

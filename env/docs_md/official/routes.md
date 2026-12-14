@@ -341,6 +341,10 @@
 - [solidot](../solidot.md)
     奇客的资讯，重要的东西
 
+#### SpaceX Super Intelligence
+- [spacexsi_news](../spacexsi_news.md)
+    SpaceX Super Intelligence（x.ai/news 现 308 跳转至此）官方新闻列表，服务端渲染提供标题与日期，无官方 RSS
+
 #### TMTpost (钛媒体)
 - [tmtpost_new](../tmtpost_new.md)
     钛媒体最新文章

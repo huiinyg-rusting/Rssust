@@ -118,6 +118,7 @@ pub mod scientificamerican_news;
 pub mod sina_finance;
 pub mod smithsonianmag_news;
 pub mod solidot;
+pub mod spacexsi_news;
 pub mod stcn_article_list;
 pub mod stcn_kx;
 pub mod stcn_rank;
