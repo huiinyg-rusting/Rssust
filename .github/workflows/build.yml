@@ -30,8 +30,46 @@ env:
   PACK_DIRS: docs docs_md index
 
 jobs:
+  # env/docs 是 `rssust docs` 生成的静态站点，已被 .gitignore 忽略，
+  # 检出后并不存在，所以先在这里单独生成一次，供各平台打包复用
+  docs:
+    name: Build docs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: swatinem/rust-cache@v2
+        with:
+          key: docs
+
+      # docs 命令按"可执行文件所在目录"找 docs_md/，所以要把二进制放进 env/ 再跑
+      - name: Generate docs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --no-default-features --features "docs${FEATURES:+,$FEATURES}"
+          mkdir -p env
+          cp target/debug/${{ env.BIN_NAME }} env/${{ env.BIN_NAME }}
+          chmod +x env/${{ env.BIN_NAME }}
+          ./env/${{ env.BIN_NAME }} docs
+          test -f env/docs/index.html
+
+      - name: Upload docs
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-html
+          path: env/docs/
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     name: ${{ matrix.name }}
+    needs: docs
     strategy:
       fail-fast: false
       matrix:
@@ -97,6 +135,13 @@ jobs:
           set -euo pipefail
           cargo build --release --target "${{ matrix.target }}" \
             ${FEATURES:+--features "$FEATURES"}
+
+      # docs job 生成好的静态站点，解压到 env/docs 供下面打包
+      - name: Download docs
+        uses: actions/download-artifact@v4
+        with:
+          name: docs-html
+          path: env/docs
 
       # 在各自 runner 上组装完整包。artifact 名 = 包名，下载下来就是能直接跑的东西。
       # 只解压不压缩：windows 的 git-bash 没有 zip，压缩统一交给下面的 release job
