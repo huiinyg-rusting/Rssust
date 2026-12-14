@@ -223,6 +223,10 @@
 - [liquid_news](../liquid_news.md)
     Liquid AI 官方新闻列表，服务端渲染直接提供标题与日期，无官方 RSS
 
+#### LlamaIndex
+- [llamaindex_blog](../llamaindex_blog.md)
+    LlamaIndex 官方博客列表，列表页服务端渲染全部文章并带 ISO 日期，无官方 RSS
+
 #### MIT Technology Review (麻省理工科技评论)
 - [mittrchina](../mittrchina.md)
     MIT Technology Review 麻省理工科技评论中文站
