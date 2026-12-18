@@ -1,5 +1,6 @@
 # 多平台并行构建 + 打包 + 发布 Release
-# 每个平台产出一个完整包：rssust-<版本>-<平台>/ 里含二进制 + docs/ + docs_md/ + index/
+# 每个平台产出一个完整包：rssust-<版本>-<平台>/ 里含二进制 + index/（不含文档）
+# 文档单独发布为 rssust-<版本>-docs.zip，并附带 SHA256SUMS.txt
 # 推 v* tag 触发发布；workflow_dispatch 只构建，不上传 Release
 name: Release
 
@@ -23,11 +24,12 @@ env:
   # 其他 target 不受影响。指向 apt 装的 gcc-aarch64-linux-gnu，不用 cross 的 Docker
   CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
   # 发布包开启的 cargo feature，留空 = 只用 default(docs, cookie)。
-  # 想出带 rhai 脚本路由的包，把这里改成 scripts
-  FEATURES: ''
-  # 打进发布包的 env 子目录。启用 scripts feature 后记得把 scripts 加上，
-  # 否则用户会看到 .rhai 文件却没效果
-  PACK_DIRS: docs docs_md index
+  # docs-download 让发布包自带 `rssust docs download`（自动下载文档）；手动本地构建默认不含。
+  # 想出带 rhai 脚本路由的包，把这里改成 "docs-download,scripts"
+  FEATURES: 'docs-download'
+  # 打进发布包的 env 子目录。文档单独作为 docs zip 发布，不打进平台包。
+  # 启用 scripts feature 后记得把 scripts 加上，否则用户会看到 .rhai 文件却没效果
+  PACK_DIRS: index
 
 jobs:
   # env/docs 是 `rssust docs` 生成的静态站点，已被 .gitignore 忽略，
@@ -69,7 +71,6 @@ jobs:
 
   build:
     name: ${{ matrix.name }}
-    needs: docs
     strategy:
       fail-fast: false
       matrix:
@@ -137,12 +138,6 @@ jobs:
             ${FEATURES:+--features "$FEATURES"}
 
       # docs job 生成好的静态站点，解压到 env/docs 供下面打包
-      - name: Download docs
-        uses: actions/download-artifact@v4
-        with:
-          name: docs-html
-          path: env/docs
-
       # 在各自 runner 上组装完整包。artifact 名 = 包名，下载下来就是能直接跑的东西。
       # 只解压不压缩：windows 的 git-bash 没有 zip，压缩统一交给下面的 release job
       - name: Assemble package
@@ -180,9 +175,56 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # 文档单独发布一个 zip，不打进平台包
+  docs-package:
+    name: Package docs
+    needs: docs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "import tomllib;print(tomllib.load(open('Cargo.toml','rb'))['package']['version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download docs
+        uses: actions/download-artifact@v4
+        with:
+          name: docs-html
+          path: stage/docs
+
+      - name: Assemble docs package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ steps.meta.outputs.version }}"
+          pack="out/${{ env.BIN_NAME }}-${version}-docs"
+          rm -rf out
+          mkdir -p "$pack"
+          cp -a stage/docs "$pack/docs"
+          cp -a env/docs_md "$pack/docs_md"
+          echo "=== docs 包内容:"
+          ls -la "$pack"
+          find "$pack" -type f | wc -l
+
+      - name: Upload docs package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BIN_NAME }}-${{ steps.meta.outputs.version }}-docs
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Release
-    needs: build
+    needs:
+      - build
+      - docs-package
     # 只有推 tag 才发布；workflow_dispatch 只停在构建+打包
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
@@ -190,7 +232,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 只取各平台完整包；docs-html 是 docs job 的中间产物，别把它也压进 Release
+      # 只取平台包和 docs 包；docs-html 是 docs job 的中间产物，不参与发布
       - name: Download packages
         uses: actions/download-artifact@v4
         with:
@@ -231,7 +273,11 @@ jobs:
             echo "压缩完成 ${name}.zip"
           done
 
-          mapfile -t files < <(find zips -name '*.zip' | sort)
+          (cd zips && sha256sum *.zip | sort > SHA256SUMS.txt)
+          echo "=== SHA256SUMS ==="
+          cat zips/SHA256SUMS.txt
+
+          mapfile -t files < <(find zips -maxdepth 1 \( -name '*.zip' -o -name 'SHA256SUMS.txt' \) | sort)
           echo "=== 待上传:"; ls -la "${files[@]}"
 
           # 同名 release 已存在就补传，不存在就新建
@@ -240,6 +286,6 @@ jobs:
           else
             gh release create "$tag" "${files[@]}" \
               --title "Rssust $version" \
-              --notes "自动构建，cargo feature: \`$feats\`"
+              --notes "自动构建，cargo feature: \`$feats\`"$'\n'"$'\n'"平台包默认不含文档；文档见 \`rssust-$version-docs.zip\`，或运行 \`rssust docs download\` 自动下载。校验见 \`SHA256SUMS.txt\`。"
           fi
           gh release view "$tag"
