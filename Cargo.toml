@@ -26,6 +26,7 @@ mdbook = { version = "0.4", optional = true }
 cookie-scoop = { version = "0.1", optional = true }
 rhai = { version = "1.20", optional = true, features = ["sync", "serde"] }
 curl-impersonate-cli = { version = "0.3.1", features = ["download"] }
+zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
 
 [build-dependencies]
 chrono = "0.4.45"
@@ -36,6 +37,7 @@ default = ["docs", "cookie"]
 docs = ["dep:mdbook"]
 cookie = ["dep:cookie-scoop"]
 scripts = ["dep:rhai"]
+docs-download = ["dep:zip"]
 
 [lib]
 crate-type = ["rlib", "cdylib"]

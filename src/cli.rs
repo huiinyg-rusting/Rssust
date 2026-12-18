@@ -18,8 +18,19 @@ pub async fn handle_cli(args: &[String]) -> Result<bool> {
     match command {
         "-h" | "--help" | "help" => print_usage(),
         "-V" | "--version" | "version" => print_version(),
-        #[cfg(feature = "docs")]
-        "docs" => generate_docs()?,
+        "docs" => handle_docs(args.get(2).map(String::as_str)).await?,
+        "download-docs" => {
+            #[cfg(feature = "docs-download")]
+            {
+                download_docs().await?;
+            }
+            #[cfg(not(feature = "docs-download"))]
+            {
+                return Err(anyhow!(
+                    "This build does not support docs download (compiled without the `docs-download` feature)."
+                ));
+            }
+        }
         #[cfg(feature = "cookie")]
         "cookie" | "cookies" => export_cookies(args.get(2).map(String::as_str)).await?,
         "disable" => update_disabled_routes(&args[2..], true)?,
@@ -114,12 +125,186 @@ fn print_routes() {
     }
 }
 
+async fn handle_docs(action: Option<&str>) -> Result<()> {
+    match action {
+        None | Some("generate") | Some("gen") => generate_docs(),
+        Some("download") => {
+            #[cfg(feature = "docs-download")]
+            {
+                download_docs().await
+            }
+            #[cfg(not(feature = "docs-download"))]
+            {
+                Err(anyhow!(
+                    "This build does not support docs download (compiled without the `docs-download` feature)."
+                ))
+            }
+        }
+        Some(other) => Err(anyhow!(
+            "Unknown docs action: {other} (expected: generate|download)"
+        )),
+    }
+}
+
 #[cfg(feature = "docs")]
 fn generate_docs() -> Result<()> {
     info!("Generating docs HTML");
     doc_generate().map_err(|error| anyhow!("Docs generation failed: {error}"))?;
     info!("DOCS:Done");
     Ok(())
+}
+
+#[cfg(not(feature = "docs"))]
+fn generate_docs() -> Result<()> {
+    Err(anyhow!(
+        "This build does not support docs generation (compiled without the `docs` feature). Use `rssust docs download` to fetch prebuilt docs."
+    ))
+}
+
+#[cfg(feature = "docs-download")]
+async fn download_docs() -> Result<()> {
+    use tokio::fs;
+
+    let version = env!("CARGO_PKG_VERSION");
+    let names = [
+        format!("rssust-{version}-docs.zip"),
+        "docs-html.zip".to_string(), // 兼容旧 release 产物
+    ];
+    let exe_dir =
+        config::exe_dir().ok_or_else(|| anyhow!("Cannot resolve executable directory"))?;
+    let docs_dir = exe_dir.join("docs");
+    let tmp = exe_dir.join(".docs-download.zip");
+
+    let client = reqwest::Client::builder()
+        .user_agent(format!("rssust/{version}"))
+        .build()
+        .context("Failed to create HTTP client")?;
+
+    let mut last_err = None;
+    let mut bytes = None;
+    for name in &names {
+        let url = format!(
+            "https://github.com/huiinyg-rusting/Rssust/releases/download/v{version}/{name}"
+        );
+        info!("Downloading docs from {}", url);
+        match client.get(&url).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                let b = resp.bytes().await.context("Failed to read docs zip")?;
+                info!("Downloaded {} ({} bytes)", name, b.len());
+                bytes = Some(b);
+                break;
+            }
+            Ok(resp) => {
+                last_err = Some(anyhow!("{}: HTTP {}", url, resp.status()));
+            }
+            Err(e) => {
+                last_err = Some(anyhow!("{}: {}", url, e));
+            }
+        }
+    }
+    let bytes =
+        bytes.ok_or_else(|| last_err.unwrap_or_else(|| anyhow!("No docs download succeeded")))?;
+
+    fs::write(&tmp, &bytes)
+        .await
+        .context("Failed to write temp docs zip")?;
+    let _ = fs::remove_dir_all(&docs_dir).await;
+    fs::create_dir_all(&docs_dir)
+        .await
+        .context("Failed to create docs dir")?;
+
+    let tmp2 = tmp.clone();
+    let docs_dir2 = docs_dir.clone();
+    tokio::task::spawn_blocking(move || -> Result<()> {
+        let file = std::fs::File::open(&tmp2).context("Failed to open temp docs zip")?;
+        let mut archive = zip::ZipArchive::new(file).context("Invalid docs zip")?;
+        let prefix = detect_docs_prefix(&mut archive);
+        for i in 0..archive.len() {
+            let mut entry = archive.by_index(i)?;
+            let name = entry.name().replace('\\', "/");
+            let rel = if let Some(p) = &prefix {
+                if let Some(r) = name.strip_prefix(p) {
+                    r.to_string()
+                } else {
+                    continue;
+                }
+            } else {
+                name.clone()
+            };
+            if rel.is_empty() || rel.ends_with('/') {
+                continue;
+            }
+            let (target_root, rel_path) = if let Some(r) = rel.strip_prefix("docs/") {
+                (docs_dir2.clone(), r.to_string())
+            } else if let Some(r) = rel.strip_prefix("docs_md/") {
+                (
+                    docs_dir2
+                        .parent()
+                        .ok_or_else(|| anyhow!("bad docs dir"))?
+                        .join("docs_md"),
+                    r.to_string(),
+                )
+            } else {
+                (docs_dir2.clone(), rel.clone())
+            };
+            if rel_path.is_empty() {
+                continue;
+            }
+            if rel_path
+                .split('/')
+                .any(|seg| seg == ".." || seg == "." || seg.is_empty())
+            {
+                continue;
+            }
+            let out_path = target_root.join(&rel_path);
+            if let Some(parent) = out_path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let mut out = std::fs::File::create(&out_path)?;
+            std::io::copy(&mut entry, &mut out)?;
+        }
+        Ok(())
+    })
+    .await
+    .context("docs unzip task failed")??;
+
+    let _ = fs::remove_file(&tmp).await;
+    info!("Docs downloaded to {}", docs_dir.display());
+    println!("Docs installed to {}", docs_dir.display());
+    println!("Version: {version}");
+    Ok(())
+}
+
+#[cfg(feature = "docs-download")]
+fn detect_docs_prefix(archive: &mut zip::ZipArchive<std::fs::File>) -> Option<String> {
+    let names: Vec<String> = (0..archive.len())
+        .filter_map(|i| {
+            archive
+                .by_index(i)
+                .ok()
+                .map(|e| e.name().replace('\\', "/"))
+        })
+        .collect();
+    for n in &names {
+        if let Some(p) = n.strip_suffix("docs/index.html") {
+            return Some(p.to_string());
+        }
+        if n == "docs/index.html" {
+            return Some(String::new());
+        }
+    }
+    for n in &names {
+        if let Some(p) = n.strip_suffix("index.html") {
+            let p = p.trim_end_matches('/');
+            if p.is_empty() {
+                return Some(String::new());
+            }
+            if !p.contains('/') && !p.ends_with("docs") {
+                return Some(format!("{p}/"));
+            }
+        }
+    }
+    None
 }
 
 #[cfg(feature = "cookie")]
@@ -159,7 +344,11 @@ fn print_usage() {
     println!("  change_port <PORT>       change the configured TCP port");
     println!("  switch_page_state        toggle the /status route");
     #[cfg(feature = "docs")]
-    println!("  docs                     generate documentation HTML");
+    println!("  docs [generate]          generate documentation HTML");
+    #[cfg(feature = "docs-download")]
+    println!("  docs download            download prebuilt docs for this version");
+    #[cfg(feature = "docs-download")]
+    println!("  download-docs            alias of `docs download`");
     #[cfg(feature = "cookie")]
     println!("  cookie <BROWSER>         export browser cookies");
 }

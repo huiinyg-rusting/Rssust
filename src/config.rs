@@ -69,10 +69,15 @@ fn cached() -> RwLockReadGuard<'static, Config> {
     }
 }
 
+/// 返回当前可执行文件所在目录。
+pub fn exe_dir() -> Option<std::path::PathBuf> {
+    let exe = env::current_exe().ok()?;
+    exe.parent().map(|p| p.to_path_buf())
+}
+
 /// 返回当前可执行文件同目录下的配置文件路径。
 fn exe_config_path() -> Option<std::path::PathBuf> {
-    let exe = env::current_exe().ok()?;
-    Some(exe.parent()?.join("config.toml"))
+    Some(exe_dir()?.join("config.toml"))
 }
 
 /// 检测可用 CPU 数量，供默认并发配置使用。

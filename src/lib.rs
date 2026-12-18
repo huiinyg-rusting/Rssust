@@ -479,11 +479,26 @@ pub mod connect {
         }
     }
 
+    fn missing_docs_html() -> String {
+        let version = env!("CARGO_PKG_VERSION");
+        format!(
+            "<!doctype html><html><head><meta charset=\"utf-8\"><title>Docs not installed</title><style>body{{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.6}}code,pre{{background:#f5f5f5;padding:2px 6px;border-radius:4px}}</style></head><body><h1>文档未安装 / Docs not installed</h1><p>这个发行包默认不包含文档。</p><p>自动下载（推荐）：</p><pre>rssust docs download</pre><p>或从 GitHub Releases 手动下载 <code>rssust-{version}-docs.zip</code>，解压到可执行文件同目录。</p><p>如果你是从源码构建且带 <code>docs</code> feature，也可以生成：</p><pre>rssust docs</pre></body></html>"
+        )
+    }
+
     /// 根据路径提供 HTML 文档或静态文件响应。
     ///
     /// HTML 路径交由 [`show_doc`] 读取；其他已识别 MIME 类型的资源以字节形式返回。
     /// 静态文件读取失败会返回错误响应，而不会伪装成成功的文件响应。
     pub async fn serve_static(path: &str) -> crate::request_rules::ShowToUser {
+        if (path == "docs" || path.starts_with("docs/"))
+            && let Ok(exe_dir) = executable_dir()
+            && !exe_dir.join("docs/index.html").exists()
+        {
+            return crate::request_rules::ShowToUser::Html {
+                res: Ok(missing_docs_html()),
+            };
+        }
         let mime = mime_type(path);
 
         if mime == "text/html; charset=utf-8" {
