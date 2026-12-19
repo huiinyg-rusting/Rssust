@@ -98,6 +98,7 @@
 - [guanhai](guanhai.md)
 - [guokr_scientific](guokr_scientific.md)
 - [hackernews](hackernews.md)
+- [hume_blog](hume_blog.md)
 - [ifeng_news](ifeng_news.md)
 - [ithome_ranking](ithome_ranking.md)
 - [jianshu_home](jianshu_home.md)

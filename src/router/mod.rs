@@ -83,6 +83,7 @@ pub mod guancha_headline;
 pub mod guanhai;
 pub mod guokr_scientific;
 pub mod hackernews;
+pub mod hume_blog;
 pub mod ifeng_news;
 pub mod ithome_ranking;
 pub mod jianshu_home;

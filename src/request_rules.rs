@@ -143,6 +143,7 @@ routes! {
     ("/gamersky_news", gamersky_news),
     ("/guokr_scientific", guokr_scientific),
     ("/hackernews", hackernews),
+    ("/hume_blog", hume_blog),
     ("/ifeng_news", ifeng_news),
     ("/ithome_ranking", ithome_ranking),
     ("/jianshu_home", jianshu_home),

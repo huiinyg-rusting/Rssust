@@ -193,6 +193,10 @@
 - [hackernews](../hackernews.md)
     Hacker News Stories (official Algolia API)
 
+#### Hume AI
+- [hume_blog](../hume_blog.md)
+    Hume AI 官方博客列表，服务端渲染提供标题与日期，无官方 RSS
+
 #### IT之家
 - [ithome_ranking](../ithome_ranking.md)
     IT之家热榜
