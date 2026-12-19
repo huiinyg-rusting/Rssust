@@ -83,6 +83,7 @@ pub mod connect {
                         "text/plain; charset=utf-8",
                         b"Bad Request",
                         false,
+                        true,
                     )
                     .await
                     {
@@ -101,6 +102,7 @@ pub mod connect {
                         "text/plain; charset=utf-8",
                         b"Bad Request",
                         false,
+                        true,
                     )
                     .await
                     {
@@ -116,6 +118,7 @@ pub mod connect {
                     "text/plain; charset=utf-8",
                     b"Method Not Allowed",
                     false,
+                    true,
                 )
                 .await
                 {
@@ -145,7 +148,10 @@ pub mod connect {
                 }
             };
 
-            //路由（async）+ 渲染在 tokio worker 线程执行，信号量限流并发数
+            // 路由执行 + 响应渲染放到单独 task：
+            // - 外层已拿到 _permit，这里最多同时跑 max_concurrent 个
+            // - 这里会一直 await 等结果，不会“超时截断”；超时来自上游 HTTP 请求
+            // - 若子任务 panic，join 会返回 Err，下面兜底成 500
             let path_owned = path.clone();
             let result = tokio::spawn(async move {
                 let resp = root_rules(&path_owned, params).await;
@@ -164,8 +170,16 @@ pub mod connect {
                 }
             };
 
-            if let Err(e) =
-                write_response(&mut stream, status, &content_type, &body, keep_alive).await
+            let send_body = method != "HEAD";
+            if let Err(e) = write_response(
+                &mut stream,
+                status,
+                &content_type,
+                &body,
+                keep_alive,
+                send_body,
+            )
+            .await
             {
                 warn!("Failed to write response: {}", e);
                 return;
@@ -353,12 +367,15 @@ pub mod connect {
     }
 
     /// 将状态行、响应头和响应体写入异步流，并刷新输出。
+    ///
+    /// `send_body=false` 时只发送头部（用于 HEAD）。
     async fn write_response<S>(
         stream: &mut S,
         status: u16,
         content_type: &str,
         body: &[u8],
         keep_alive: bool,
+        send_body: bool,
     ) -> std::io::Result<()>
     where
         S: AsyncWrite + Unpin,
@@ -373,7 +390,9 @@ pub mod connect {
             connection
         );
         stream.write_all(head.as_bytes()).await?;
-        stream.write_all(body).await?;
+        if send_body {
+            stream.write_all(body).await?;
+        }
         stream.flush().await
     }
 

@@ -217,8 +217,9 @@ pub async fn request_rules(
         return Err(HttpError::not_found("404NotFound").into());
     }
     debug!("Route {} matched, fetching", url);
+    // rate_limit_secs 命中时，为本次路由建立缓存作用域；同一路由里的上游请求可复用响应。
     let ttl = rate_limit_secs(url).map(Duration::from_secs);
-    crate::rate_limit::with_cache_scope(ttl, async {
+    crate::rate_limit::with_cache_scope(ttl, async move {
         let result: Result<String, anyhow::Error> = {
             #[cfg(feature = "scripts")]
             {
