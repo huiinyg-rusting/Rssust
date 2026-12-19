@@ -38,6 +38,8 @@ pub async fn handle_cli(args: &[String]) -> Result<bool> {
         "switch_page_state" => toggle_status_route()?,
         "change_port" => change_port(args.get(2).map(String::as_str))?,
         "show_config" => print_config()?,
+        "config" => print_config()?,
+        "print_config" => print_config()?,
         "list" => print_routes(),
         unknown => {
             print_usage();
@@ -341,6 +343,7 @@ fn print_usage() {
     println!("  enable <ROUTE> [...]     enable one or more routes");
     println!("  list                     list routes and their enabled state");
     println!("  show_config              print the current configuration");
+    println!("  config                   alias of `show_config`");
     println!("  change_port <PORT>       change the configured TCP port");
     println!("  switch_page_state        toggle the /status route");
     #[cfg(feature = "docs")]

@@ -9,3 +9,7 @@ env/config.toml
 env/cookies.json
 *.json
 env/rssust.exe
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
