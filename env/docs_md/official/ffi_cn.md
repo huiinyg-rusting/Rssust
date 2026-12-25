@@ -103,6 +103,7 @@ typedef int32_t (*RouteHook)(const char *path, const char *query_json,
 
 - 回调返回 `-1` 表示回退；`200` 表示接管成功，消息写入 `*out_message`；其他值作为错误状态码/错误信息处理。`body`、`out_message` 可为 null，其余字符串指针在调用期间由 Rssust 持有。
 - `*out_message` 必须由 `rssust_ffi_alloc` / `rssust_ffi_dup` 分配（不可使用 C `malloc`）；Rssust 读取后立即用 `free_report_message` 释放。`rssust_bridge_*` 返回的字符串同样用 `rssust_bridge_free` 或 `free_report_message` 释放。
+- `SERVE` 钩子只在启用该 feature 编译的 `rssust` 二进制启动流程里生效；纯 C 宿主 `dlopen` 动态库时宿主自身已是服务入口，不会触发 `SERVE` 钩子（仅 `ROUTE` / `FETCH` 对外部宿主有意义）。
 - 回调在 Tokio blocking 线程执行并受 `config.server.timeout` 超时约束；必须线程安全，不得阻塞过久（超时只能让 Rust 侧返回错误，无法终止卡住的 C 线程）。
 - `catch_unwind` 只覆盖 Rust unwind panic；`panic=abort`、C++ 异常、`abort()`、段错误、SIGKILL/OOM 和宿主崩溃无法捕获。若需要隔离宿主崩溃，请使用独立 worker 进程 + IPC。
 

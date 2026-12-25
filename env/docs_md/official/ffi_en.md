@@ -105,6 +105,7 @@ typedef int32_t (*RouteHook)(const char *path, const char *query_json,
 
 - Return `-1` to fall back, `200` for a successful takeover with the body written to `*out_message`, or any other value as an error status. `body` and `out_message` may be null; other input strings stay valid only for the duration of the call.
 - `*out_message` must be allocated by `rssust_ffi_alloc` / `rssust_ffi_dup` (never C `malloc`); Rssust copies it and immediately frees it with `free_report_message`. Strings returned by `rssust_bridge_*` must be freed with `rssust_bridge_free` or `free_report_message`.
+- The `SERVE` hook only takes effect during startup of an `rssust` binary built with this feature. A pure C host that `dlopen`s the shared library already owns its server loop, so `SERVE` is not triggered there; only `ROUTE` and `FETCH` are meaningful for external hosts.
 - Callbacks run on Tokio blocking threads under `config.server.timeout`; they must be thread-safe and non-blocking (a timeout returns an error on the Rust side but cannot kill a stuck C thread).
 - `catch_unwind` only covers Rust unwind panics; `panic=abort`, C++ exceptions, `abort()`, segfaults, SIGKILL/OOM, and host crashes are not catchable. Use a separate worker process + IPC if host crashes must be isolated.
 

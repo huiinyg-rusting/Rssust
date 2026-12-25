@@ -24,6 +24,16 @@ class Report(ctypes.Structure):
     _fields_ = [("status", ctypes.c_int32), ("message", ctypes.c_void_p)]
 
 
+class FfiRssItem(ctypes.Structure):
+    _fields_ = [
+        ("title", ctypes.c_char_p),
+        ("link", ctypes.c_char_p),
+        ("description", ctypes.c_char_p),
+        ("pub_date", ctypes.c_char_p),
+        ("author", ctypes.c_char_p),
+    ]
+
+
 HOOK_FALLBACK = -1
 HOOK_SERVE = 1
 HOOK_FETCH = 2
@@ -52,17 +62,29 @@ def bind(lib):
     lib.rssust_hook_set_serve.argtypes = [ctypes.c_void_p]
     lib.rssust_hook_set_fetch.argtypes = [ctypes.c_void_p]
     lib.rssust_hook_set_route.argtypes = [ctypes.c_void_p]
+    lib.rssust_hook_free_report_message.argtypes = [ctypes.c_void_p]
     lib.rssust_hook_clear.argtypes = [ctypes.c_uint32]
     lib.rssust_hook_clear_all.argtypes = []
     lib.rssust_bridge_free.argtypes = [ctypes.c_void_p]
     lib.rssust_bridge_route.argtypes = [ctypes.c_char_p]
     lib.rssust_bridge_route.restype = Report
-    lib.rssust_bridge_param_get.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
-    lib.rssust_bridge_param_get.restype = ctypes.c_void_p
-    lib.rssust_bridge_sanitize_xml_text.argtypes = [ctypes.c_char_p]
-    lib.rssust_bridge_sanitize_xml_text.restype = ctypes.c_void_p
+    for name in (
+        "rssust_bridge_sanitize_xml_text",
+        "rssust_bridge_strip_script_style",
+        "rssust_bridge_truncate",
+        "rssust_bridge_now",
+        "rssust_bridge_rfc3339_to_rss",
+        "rssust_bridge_param_get",
+    ):
+        fn = getattr(lib, name)
+        fn.argtypes = [ctypes.c_char_p] if name != "rssust_bridge_param_get" else [ctypes.c_char_p, ctypes.c_char_p]
+        fn.restype = ctypes.c_void_p
+    lib.rssust_bridge_truncate.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+    lib.rssust_bridge_now.argtypes = []
     lib.rssust_bridge_resolve_url.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
     lib.rssust_bridge_resolve_url.restype = ctypes.c_void_p
+    lib.rssust_bridge_date_str_to_rss.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p]
+    lib.rssust_bridge_date_str_to_rss.restype = ctypes.c_void_p
     lib.rssust_bridge_build_rss.argtypes = [
         ctypes.c_char_p,
         ctypes.c_char_p,
@@ -99,10 +121,42 @@ def main():
     assert lib.rssust_hook_fallback() == HOOK_FALLBACK
     print("ABI version: 1")
 
-    # 1. 转接层工具函数（所有返回字符串由 rssust_bridge_free 释放）
+    # 1. 转接层内存 API 与全部纯 CPU 工具函数（返回字符串统一由 rssust_bridge_free 释放）
+    ptr = lib.rssust_ffi_alloc(16)
+    assert ptr
+    ctypes.memmove(ptr, b"allocated\0", 10)
+    assert take_string(lib, ptr) == "allocated"
+    dup = lib.rssust_ffi_dup(b"duplicated")
+    assert ctypes.string_at(dup) == b"duplicated"
+    lib.rssust_hook_free_report_message(dup)
+    assert lib.rssust_ffi_dup(None) is None
+
     assert take_string(lib, lib.rssust_bridge_param_get(b"limit=3&q=hello%20world", b"q")) == "hello world"
+    assert lib.rssust_bridge_param_get(b"limit=3", b"missing") is None
+    assert take_string(lib, lib.rssust_bridge_sanitize_xml_text(b"a\x05b")) == "ab"
+    assert take_string(lib, lib.rssust_bridge_strip_script_style(b"a<script>x</script>b")) == "ab"
+    assert take_string(lib, lib.rssust_bridge_truncate(b"abcdef", 3)) == "abc…"
+    assert "," in take_string(lib, lib.rssust_bridge_now())
+    assert "2026" in take_string(lib, lib.rssust_bridge_rfc3339_to_rss(b"2026-12-25T08:00:00Z"))
+    assert "2026" in take_string(lib, lib.rssust_bridge_date_str_to_rss(b"2026-12-25", b"%Y-%m-%d", b"+0800"))
     assert take_string(lib, lib.rssust_bridge_resolve_url(b"a/b", b"https://example.com/x/")) == "https://example.com/x/a/b"
+
+    item = FfiRssItem(b"Item", b"https://example.com/item", None, None, None)
+    rep = lib.rssust_bridge_build_rss(b"Demo", b"https://example.com", b"desc", ctypes.byref(item), 1)
+    assert rep.status == 200, rep.status
+    assert "<title>Item</title>" in take_string(lib, rep.message)
+    rep = lib.rssust_bridge_build_rss(b"Demo", b"https://example.com", b"desc", None, 0)
+    assert rep.status == 200
+    take_string(lib, rep.message)
+    rep = lib.rssust_bridge_build_rss(b"Demo", b"https://example.com", b"desc", None, 1)
+    assert rep.status == 400, rep.status
+    take_string(lib, rep.message)
     print("bridge utilities: ok")
+
+    # 未注册钩子时，路由转发走默认逻辑
+    rep = lib.rssust_bridge_route(b"/__ffi_no_such_route__")
+    assert rep.status == 404, rep.status
+    take_string(lib, rep.message)
 
     # 2. ROUTE 钩子：自定义逻辑生成 RSS
     @ROUTE_CB
@@ -128,6 +182,19 @@ def main():
     take_string(lib, rep.message)
     lib.rssust_hook_clear(HOOK_ROUTE)
     print("ROUTE hook fallback: ok")
+
+    # 3b. ROUTE 错误映射：非 200/-1 的状态码与错误信息透传
+    @ROUTE_CB
+    def error_route(_path, _query, out_message):
+        write_out(lib, out_message, "custom unavailable")
+        return 503
+
+    lib.rssust_hook_set_route(ctypes.cast(error_route, ctypes.c_void_p))
+    rep = lib.rssust_bridge_route(b"/any")
+    assert rep.status == 503, rep.status
+    assert take_string(lib, rep.message) == "custom unavailable"
+    lib.rssust_hook_set_route(None)
+    print("ROUTE hook error status: ok")
 
     # 4. FETCH 钩子：离线替换 crates.io 上游响应，验证爬虫上游可替换
     fake_json = json.dumps(
