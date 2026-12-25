@@ -10,6 +10,10 @@ pub mod cookies;
 #[cfg(feature = "docs")]
 pub mod doc;
 pub mod easyuser;
+#[cfg(feature = "ffi-dynamic")]
+pub mod ffi_bridge;
+#[cfg(feature = "ffi-dynamic")]
+pub mod ffi_hooks;
 pub mod logger;
 pub mod rate_limit;
 pub mod request_rules;

@@ -71,3 +71,39 @@ c++ -std=c++17 ffi_example.cpp \
 ```
 
 该示例会请求 crates.io，因而需要可用的网络连接；上游服务或网络异常时，返回内容可能是错误报告，而不是 RSS。
+
+## 实验性 `ffi-dynamic` feature（转接桥与钩子）
+
+默认构建不包含这些导出符号。启用后只新增独立模块，默认 `extern_bindings` 与 `easyuser` 实现不变：
+
+```sh
+cargo build --lib --features ffi-dynamic
+```
+
+新增两个模块：
+
+- `src/ffi_bridge.rs`：每个导出入口自带 `catch_unwind` 防护，把 panic 转成 `500 Report` / `null` / `-1`，只转接到已有实现，包括 `rssust_bridge_route`、`rssust_bridge_free`、`rssust_ffi_alloc`、`rssust_ffi_dup`、`rssust_ffi_abi_version`，以及纯 CPU 工具（`rssust_bridge_param_get`、`sanitize_xml_text`、`strip_script_style`、`resolve_url`、`truncate`、`now`、`rfc3339_to_rss`、`date_str_to_rss`、`rssust_bridge_build_rss`）。
+- `src/ffi_hooks.rs`：解耦的替换型钩子注册表，支持 `SERVE`（替换监听循环）、`FETCH`（替换爬虫上游）、`ROUTE`（覆盖路由分发）。每个槽位最多一个回调，传入 null 即清空；回调返回 `-1`（`rssust_hook_fallback()`）表示放弃接管并回退默认逻辑。相关符号：`rssust_hook_set_serve` / `set_fetch` / `set_route`、`rssust_hook_clear` / `clear_all`、`rssust_hook_abi_version`、`rssust_hook_free_report_message`。
+
+### 回调签名与内存契约
+
+```c
+#define HOOK_FALLBACK (-1)
+#define HOOK_SERVE 1
+#define HOOK_FETCH 2
+#define HOOK_ROUTE 3
+
+typedef int32_t (*ServeHook)(void);
+typedef int32_t (*FetchHook)(const char *method, const char *url,
+                             const char *headers_json, const char *body,
+                             char **out_message);
+typedef int32_t (*RouteHook)(const char *path, const char *query_json,
+                             char **out_message);
+```
+
+- 回调返回 `-1` 表示回退；`200` 表示接管成功，消息写入 `*out_message`；其他值作为错误状态码/错误信息处理。`body`、`out_message` 可为 null，其余字符串指针在调用期间由 Rssust 持有。
+- `*out_message` 必须由 `rssust_ffi_alloc` / `rssust_ffi_dup` 分配（不可使用 C `malloc`）；Rssust 读取后立即用 `free_report_message` 释放。`rssust_bridge_*` 返回的字符串同样用 `rssust_bridge_free` 或 `free_report_message` 释放。
+- 回调在 Tokio blocking 线程执行并受 `config.server.timeout` 超时约束；必须线程安全，不得阻塞过久（超时只能让 Rust 侧返回错误，无法终止卡住的 C 线程）。
+- `catch_unwind` 只覆盖 Rust unwind panic；`panic=abort`、C++ 异常、`abort()`、段错误、SIGKILL/OOM 和宿主崩溃无法捕获。若需要隔离宿主崩溃，请使用独立 worker 进程 + IPC。
+
+可运行 `python3 test/ffi_dynamic_example.py --lib target/debug/librssust.so` 验证桥接与三个钩子的接管/回退（FETCH 钩子演示离线替换 crates.io 上游）。

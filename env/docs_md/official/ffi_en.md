@@ -73,3 +73,39 @@ c++ -std=c++17 ffi_example.cpp \
 ```
 
 This example requests crates.io and therefore requires network access. If the upstream service or network is unavailable, the response may contain an error instead of RSS.
+
+## Experimental `ffi-dynamic` feature (bridge and hooks)
+
+Default builds do not export these symbols. Enabling the feature only adds standalone modules; the default `extern_bindings` and `easyuser` implementations are unchanged:
+
+```sh
+cargo build --lib --features ffi-dynamic
+```
+
+Two new modules:
+
+- `src/ffi_bridge.rs`: every exported entry is wrapped in `catch_unwind`, converting panics into `500 Report` / `null` / `-1`, and forwards to existing implementations: `rssust_bridge_route`, `rssust_bridge_free`, `rssust_ffi_alloc`, `rssust_ffi_dup`, `rssust_ffi_abi_version`, plus pure CPU helpers (`rssust_bridge_param_get`, `sanitize_xml_text`, `strip_script_style`, `resolve_url`, `truncate`, `now`, `rfc3339_to_rss`, `date_str_to_rss`, `rssust_bridge_build_rss`).
+- `src/ffi_hooks.rs`: decoupled replacement hooks for `SERVE` (replace the accept loop), `FETCH` (replace upstream scraping), and `ROUTE` (override route dispatch). Each slot holds at most one callback; passing null clears it. Returning `-1` (`rssust_hook_fallback()`) declines takeover and falls back to the default logic. Symbols: `rssust_hook_set_serve` / `set_fetch` / `set_route`, `rssust_hook_clear` / `clear_all`, `rssust_hook_abi_version`, `rssust_hook_free_report_message`.
+
+### Callback signatures and memory contract
+
+```c
+#define HOOK_FALLBACK (-1)
+#define HOOK_SERVE 1
+#define HOOK_FETCH 2
+#define HOOK_ROUTE 3
+
+typedef int32_t (*ServeHook)(void);
+typedef int32_t (*FetchHook)(const char *method, const char *url,
+                             const char *headers_json, const char *body,
+                             char **out_message);
+typedef int32_t (*RouteHook)(const char *path, const char *query_json,
+                             char **out_message);
+```
+
+- Return `-1` to fall back, `200` for a successful takeover with the body written to `*out_message`, or any other value as an error status. `body` and `out_message` may be null; other input strings stay valid only for the duration of the call.
+- `*out_message` must be allocated by `rssust_ffi_alloc` / `rssust_ffi_dup` (never C `malloc`); Rssust copies it and immediately frees it with `free_report_message`. Strings returned by `rssust_bridge_*` must be freed with `rssust_bridge_free` or `free_report_message`.
+- Callbacks run on Tokio blocking threads under `config.server.timeout`; they must be thread-safe and non-blocking (a timeout returns an error on the Rust side but cannot kill a stuck C thread).
+- `catch_unwind` only covers Rust unwind panics; `panic=abort`, C++ exceptions, `abort()`, segfaults, SIGKILL/OOM, and host crashes are not catchable. Use a separate worker process + IPC if host crashes must be isolated.
+
+Run `python3 test/ffi_dynamic_example.py --lib target/debug/librssust.so` to verify the bridge and hook takeover/fallback (the FETCH hook demonstrates offline replacement of the crates.io upstream).

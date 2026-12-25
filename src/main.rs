@@ -22,6 +22,10 @@ async fn main() {
     if !start_server {
         return;
     }
+    #[cfg(feature = "ffi-dynamic")]
+    if rssust::ffi_hooks::serve_takeover().await {
+        return;
+    }
     let port = config::server_port();
     let addr = format!("127.0.0.1:{}", port);
     let listener = match TcpListener::bind(&addr).await {

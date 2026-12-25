@@ -222,6 +222,10 @@ pub async fn request_rules(
     // rate_limit_secs 命中时，为本次路由建立缓存作用域；同一路由里的上游请求可复用响应。
     let ttl = rate_limit_secs(url).map(Duration::from_secs);
     crate::rate_limit::with_cache_scope(ttl, async move {
+        #[cfg(feature = "ffi-dynamic")]
+        if let Some(hooked) = crate::ffi_hooks::route_if_hooked(url, &parameters).await {
+            return crate::ffi_hooks::record_route_result(url, hooked);
+        }
         let result: Result<String, anyhow::Error> = {
             #[cfg(feature = "scripts")]
             {

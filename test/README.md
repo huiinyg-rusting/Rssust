@@ -48,3 +48,12 @@ bash test/run_regression.sh
 可通过环境变量覆盖：
 - `BIN=./target/release/rssust`
 - `PORT=7878`
+
+## 4. FFI 动态桥接与钩子（需 `ffi-dynamic` feature）
+
+```bash
+cargo build --lib --features ffi-dynamic
+python3 test/ffi_dynamic_example.py --lib target/debug/librssust.so
+```
+
+会检查 `catch_unwind` 转接层、工具函数转发、`ROUTE` 钩子接管/回退，以及用 `FETCH` 钩子离线替换 crates.io 上游。无需外网。

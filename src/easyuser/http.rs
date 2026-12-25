@@ -68,6 +68,8 @@ where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = Result<String, Error>>,
 {
+    #[cfg(feature = "ffi-dynamic")]
+    let fetch = || crate::ffi_hooks::wrap_fetch_hook(method, url, headers, fetch);
     if let Some(ttl) = crate::rate_limit::current_ttl() {
         let key = crate::rate_limit::make_key(method, url, headers);
         if let Some(cached) = crate::rate_limit::get_cached(&key, ttl) {
@@ -103,6 +105,10 @@ pub async fn fetch_reqwest_post(
     header: Option<reqwest::header::HeaderMap>,
 ) -> Result<String, Error> {
     debug!("POST {}", url);
+    #[cfg(feature = "ffi-dynamic")]
+    if let Some(hooked) = crate::ffi_hooks::fetch_if_hooked("POST", url, &[], Some(&body)).await {
+        return log_err(url, hooked);
+    }
     let headers = header.unwrap_or_default();
     log_err(
         url,
@@ -113,6 +119,17 @@ pub async fn fetch_reqwest_post(
 /// 发送 JSON POST 请求并返回响应正文文本。
 pub async fn fetch_reqwest_post_json(url: &str, json_body: &str) -> Result<String, Error> {
     debug!("POST {} (json)", url);
+    #[cfg(feature = "ffi-dynamic")]
+    if let Some(hooked) = crate::ffi_hooks::fetch_if_hooked(
+        "POST",
+        url,
+        &[("Content-Type", "application/json")],
+        Some(json_body),
+    )
+    .await
+    {
+        return log_err(url, hooked);
+    }
     log_err(
         url,
         async {
@@ -192,6 +209,10 @@ pub async fn fetch_browser_get(url: &str) -> Result<String, Error> {
 /// 使用指定浏览器配置发送带 TLS 指纹伪装的 GET 请求。
 pub async fn fetch_browser_get_with_profile(url: &str, profile: &str) -> Result<String, Error> {
     debug!("GET (browser/{}) {}", profile, url);
+    #[cfg(feature = "ffi-dynamic")]
+    if let Some(hooked) = crate::ffi_hooks::fetch_if_hooked("GET", url, &[], None).await {
+        return hooked;
+    }
     let opts = curl_impersonate_cli::download::DownloadOptions::default();
     let bin = curl_impersonate_cli::download::ensure_binary(profile, &opts)
         .await
@@ -224,6 +245,10 @@ pub async fn fetch_browser_get_with_headers_profile(
     profile: &str,
 ) -> Result<String, Error> {
     debug!("GET (browser/{}) {} (with headers)", profile, url);
+    #[cfg(feature = "ffi-dynamic")]
+    if let Some(hooked) = crate::ffi_hooks::fetch_if_hooked("GET", url, headers, None).await {
+        return hooked;
+    }
     let opts = curl_impersonate_cli::download::DownloadOptions::default();
     let bin = curl_impersonate_cli::download::ensure_binary(profile, &opts)
         .await

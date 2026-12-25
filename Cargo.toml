@@ -38,6 +38,7 @@ docs = ["dep:mdbook"]
 cookie = ["dep:cookie-scoop"]
 scripts = ["dep:rhai"]
 docs-download = ["dep:zip"]
+ffi-dynamic = []
 
 [lib]
 crate-type = ["rlib", "cdylib"]
