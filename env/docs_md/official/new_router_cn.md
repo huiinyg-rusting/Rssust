@@ -174,19 +174,25 @@ pub async fn get(para: HashMap<String,String>) -> Result<String, Error> {
 
 所以**不要**手写 `match url` 分支，也不要改动宏里的写法。注册完运行 `./env/rssust docs` 会做三方对账（比对 `mod.rs`、`request_rules.rs` 的 `routes!` 块、`docs_md/路由名.md`），并把新路由写进 `SUMMARY.md` 导航和 `official/routes.md` 路由清单；缺漏会输出 `DOC-ISS` 日志。
 ### 注册完怎么运行呢？
-我对二进制文件设置的一些**必要环境目录十分严苛**，`cookies.json`,`index`文件夹等，都必须在二进制文件同目录下，因此我创建了一个`env`文件夹，需要的环境都在里面。他应该是长这样的
+我对二进制文件设置的一些**必要环境目录十分严苛**，`cookies.json`,`index`文件夹等，都必须在二进制文件同目录下，因此我创建了一个`env`文件夹，需要的环境都在里面。它应该是长这样的
 ```sh
-├── cookies.json
-├── docs_md
-│   ├── .......md
-│   └── official
-│       └── ......md
-├── index
-│   ├── 404.html
-│   └── index.html
+env/
+├── config.toml          # 配置文件，首次启动自动创建
+├── cookies.json         # 可选，需要 cookies 的路由才会用到
+├── docs/                # rssust docs 自动生成的 HTML 文档
+├── docs_md/
+│   ├── .......md
+│   ├── SUMMARY.md
+│   └── official
+│       └── ......md
+├── index/
+│   ├── 404.html
+│   └── index.html
+├── scripts              # 可选，需要编译时开启 scripts feature
+│   └── .......rhai
 └── rssust
 ```
-我还写了一个脚本叫build.sh供用户使用（目前只做了Linux系统的脚本，Windows系统用户可以自己做一个脚本或者手动操作），其内容是 编译，拷贝（把/target/debug/rssust拷贝到/env，接着运行。
+我还写了一个脚本叫 `build.sh` 供用户使用（目前只做了 Linux 系统的脚本，Windows 系统用户可以自己做一个脚本或者手动操作），其内容是：`cargo build --release` → 把 `target/release/rssust` 拷到 `env/` → 导出 cookies → 生成文档 → 启动。日常开发可用 `build_dev.sh`（fmt + debug 编译 + 拷贝 + 启动，不导出 cookies）。
 ### Cookies的防止
 在与二进制文件同目录下的`cookies.json`中如下：
  示例格式：

@@ -33,7 +33,7 @@ env/
 ```
 比较严苛
 ### 二进制：
-运行二进制十分简单：在release下载平台包（`rssust-<版本>-<平台>.zip`），解压后启动即可。平台包默认不含文档；文档可单独下载 `rssust-<版本>-docs.zip` 解压到可执行文件同目录，或运行 `rssust docs download` 自动下载。发布产物同时附带 `SHA256SUMS.txt` 可用于校验。
+运行二进制十分简单：在release下载平台包（`rssust-<版本>-<平台>.zip`），解压后启动即可。平台包默认不含文档；文档可单独下载 `rssust-<版本>-docs.zip` 解压到可执行文件同目录，或运行 `rssust docs download` 自动下载（需要编译时启用 `docs-download` 特性；GitHub Actions 发布构建已启用）。发布产物同时附带 `SHA256SUMS.txt` 可用于校验。
 
 > 提示：下载文档时请使用与当前二进制相同版本的程序（`rssust --version` 查看），这样会下载匹配版本的文档。
 ### 从源码构建：
@@ -51,6 +51,11 @@ cargo build --release --features scripts
 ```
 脚本放进 exe 同目录的 `scripts/`，文件名即路由名，写法见[脚本路由说明](script_route_cn.md)。
 
+若需要让二进制支持下载预构建文档（`rssust docs download`），编译时启用 `docs-download`（GitHub Actions 发布构建会启用）：
+```sh
+cargo build --release --features docs-download
+```
+
 然后没有版本更新的时候，你可以输入如下命令来更新html文档以及从浏览器抓取cookies（导出范围由 `config.toml` 的 `[cookie] origins` 决定，默认只有 bilibili，不会抓取全部 cookies，请放心使用；详见 [cookie 配置指南](cookie.md)）：
 ```sh
 cd Rssust
@@ -58,7 +63,12 @@ cd Rssust
 ./env/rssust docs
 ./env/rssust
 ```
-来启动
+
+也可以按当前二进制版本自动下载预构建文档：
+```sh
+./env/rssust docs download
+```
+随后不带参数运行 `./env/rssust` 即可启动服务；`rssust --help` 可查看 `docs download` / `config` 等命令。
 Windows用户：CMD（未经验证）
 ```shell
 git clone https://github.com/huiinyg-rusting/Rssust

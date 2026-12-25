@@ -44,15 +44,17 @@ cp target/release/rssust env/rssust
 
 ```sh
 ./env/rssust --help                 # 查看全部命令
-./env/rssust show_config            # 查看当前配置
+./env/rssust show_config            # 查看当前配置（config / print_config 同义）
 ./env/rssust change_port 8080       # 修改监听端口
 ./env/rssust list                   # 列出路由及启用状态
 ./env/rssust disable bilibili_dynamic
 ./env/rssust enable bilibili_dynamic
 ./env/rssust switch_page_state      # 切换 /status 状态路由
+./env/rssust docs                   # 生成 docs/ HTML（docs generate 同义）
+./env/rssust docs download          # 下载与当前版本匹配的预构建文档
 ```
 
-管理命令执行完会退出，不会顺带启动 HTTP 服务。`docs` 和 `cookie` 子命令分别要求编译时启用对应 feature；默认 feature 集合已包含两者。
+管理命令执行完会退出，不会顺带启动 HTTP 服务。`docs` 和 `cookie` 子命令分别要求编译时启用对应 feature；默认 feature 集合已包含两者。`docs download` 需要 `docs-download` feature（GitHub Actions 发布构建已启用）。
 
 ## 架构图
 

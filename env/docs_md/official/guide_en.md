@@ -40,7 +40,9 @@ env/
 It's quite strict.
 ### Binary:
 
-Running the binary is very simple: download it from the release page, extract it, and then start the binary file in the env folder.
+Running the binary is very simple: download the platform package (`rssust-<version>-<platform>.zip`) from the release page, extract it, and start it. Platform packages do not include docs by default; download `rssust-<version>-docs.zip` separately and extract it next to the executable, or run `rssust docs download` to fetch matching docs automatically (requires a build with the `docs-download` feature; GitHub Actions release builds enable it). Releases also include `SHA256SUMS.txt` for verification.
+
+> Tip: Use a binary with the same version as the docs you want (`rssust --version`), so `docs download` fetches the matching docs.
 
 ### Building from Source:
 
@@ -60,6 +62,11 @@ cargo build --release --features scripts
 Drop `.rhai` files into `scripts/` next to the executable; the filename is the route name.
 See the [Script Route Guide](script_route_cn.md) for the syntax.
 
+To build a binary that can download prebuilt docs (`rssust docs download`), enable the `docs-download` feature (used by GitHub Actions release builds):
+```sh
+cargo build --release --features docs-download
+```
+
 Then when there's no version update, you can run the commands below to refresh the HTML docs and grab cookies from a browser (the export scope is controlled by `[cookie] origins` in `config.toml`; by default it only covers bilibili, not ALL cookies — see the [Cookie Guide](cookie.md)):
 ```sh
 cd Rssust
@@ -68,7 +75,11 @@ cd Rssust
 ./env/rssust
 ```
 
-to start it.
+You can also download prebuilt docs for the current binary version with:
+```sh
+./env/rssust docs download
+```
+Run `./env/rssust` to start the server.
 
 Windows users: CMD (unverified)
 ```shell
