@@ -98,6 +98,7 @@ routes! {
     ("/cognition_blog", cognition_blog),
     ("/cohere_blog", cohere_blog),
     ("/crates_new", crates_new),
+    ("/deepseek_updates", deepseek_updates),
     ("/defensenews_news", defensenews_news),
     ("/defenseone_news", defenseone_news),
     ("/devto_guides", devto_guides),

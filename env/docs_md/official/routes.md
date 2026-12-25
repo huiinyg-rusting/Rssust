@@ -91,6 +91,10 @@
 - [devto_guides](../devto_guides.md)
     DEV.to Trending Guides (official RSS feed tag=guides)
 
+#### DeepSeek
+- [deepseek_updates](../deepseek_updates.md)
+    DeepSeek API 官方更新日志，按网页日期块与更新项生成 RSS，无官方 RSS
+
 #### Defense News
 - [defensenews_news](../defensenews_news.md)
     Defense News - Global Defense & Military News (no official RSS, scraped)

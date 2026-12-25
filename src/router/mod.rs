@@ -37,6 +37,7 @@ pub mod cls_newsflash;
 pub mod cognition_blog;
 pub mod cohere_blog;
 pub mod crates_new;
+pub mod deepseek_updates;
 pub mod defensenews_news;
 pub mod defenseone_news;
 pub mod devto_guides;

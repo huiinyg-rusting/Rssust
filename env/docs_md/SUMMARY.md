@@ -53,6 +53,7 @@
 - [cognition_blog](cognition_blog.md)
 - [cohere_blog](cohere_blog.md)
 - [crates_new](crates_new.md)
+- [deepseek_updates](deepseek_updates.md)
 - [defensenews_news](defensenews_news.md)
 - [defenseone_news](defenseone_news.md)
 - [devto_guides](devto_guides.md)
