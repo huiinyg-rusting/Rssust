@@ -203,26 +203,36 @@ fn headers_json(headers: &[(&str, &str)]) -> String {
     serde_json::Value::Object(map).to_string()
 }
 
-/// 在 blocking 线程上运行 SERVE 钩子；返回 `true` 表示宿主已接管服务。
-pub async fn serve_takeover() -> bool {
+/// 同步执行 SERVE 钩子，返回 `true` 表示宿主已接管服务。
+///
+/// 不依赖 Tokio runtime，可在任意宿主线程调用。
+fn invoke_serve_takeover() -> bool {
     let Some(HookFn::Serve(hook)) = read_hook(HOOK_SERVE) else {
         return false;
     };
-    let result =
-        tokio::task::spawn_blocking(move || guard(HOOK_FALLBACK, || unsafe { hook() })).await;
-    match result {
-        Ok(0) => {
-            info_serve_takeover();
+    match guard(HOOK_FALLBACK, || unsafe { hook() }) {
+        0 => {
+            tracing::info!("FFI SERVE hook took over the server loop");
             true
         }
-        Ok(HOOK_FALLBACK) => false,
-        Ok(other) => {
+        HOOK_FALLBACK => false,
+        other => {
             warn!(
                 "FFI SERVE hook returned {}; falling back to default server",
                 other
             );
             false
         }
+    }
+}
+
+/// 在 blocking 线程上运行 SERVE 钩子；返回 `true` 表示宿主已接管服务。
+pub async fn serve_takeover() -> bool {
+    if !matches!(read_hook(HOOK_SERVE), Some(HookFn::Serve(_))) {
+        return false;
+    }
+    match tokio::task::spawn_blocking(invoke_serve_takeover).await {
+        Ok(taken) => taken,
         Err(e) => {
             warn!("FFI SERVE hook task failed: {}; falling back", e);
             false
@@ -230,8 +240,13 @@ pub async fn serve_takeover() -> bool {
     }
 }
 
-fn info_serve_takeover() {
-    tracing::info!("FFI SERVE hook took over the server loop");
+/// 供外部 C 宿主显式触发 SERVE 钩子；返回 `1` 表示已接管，`0` 表示回退默认流程。
+///
+/// 可在普通宿主线程同步调用（无需 Tokio runtime）；调用后由宿主自行负责监听循环，
+/// 或再调用 `request_from_ffi` / `rssust_bridge_route` 处理请求。
+#[unsafe(no_mangle)]
+pub extern "C" fn rssust_hook_serve_takeover() -> i32 {
+    guard(0, || i32::from(invoke_serve_takeover()))
 }
 
 /// 调用 FETCH 钩子；未注册或返回 `HOOK_FALLBACK` 时返回 `None`，由调用方走默认逻辑。

@@ -85,7 +85,7 @@ cargo build --lib --features ffi-dynamic
 Two new modules:
 
 - `src/ffi_bridge.rs`: every exported entry is wrapped in `catch_unwind`, converting panics into `500 Report` / `null` / `-1`, and forwards to existing implementations: `rssust_bridge_route`, `rssust_bridge_free`, `rssust_ffi_alloc`, `rssust_ffi_dup`, `rssust_ffi_abi_version`, plus pure CPU helpers (`rssust_bridge_param_get`, `sanitize_xml_text`, `strip_script_style`, `resolve_url`, `truncate`, `now`, `rfc3339_to_rss`, `date_str_to_rss`, `rssust_bridge_build_rss`).
-- `src/ffi_hooks.rs`: decoupled replacement hooks for `SERVE` (replace the accept loop), `FETCH` (replace upstream scraping), and `ROUTE` (override route dispatch). Each slot holds at most one callback; passing null clears it. Returning `-1` (`rssust_hook_fallback()`) declines takeover and falls back to the default logic. Symbols: `rssust_hook_set_serve` / `set_fetch` / `set_route`, `rssust_hook_clear` / `clear_all`, `rssust_hook_abi_version`, `rssust_hook_free_report_message`.
+- `src/ffi_hooks.rs`: decoupled replacement hooks for `SERVE` (replace the accept loop), `FETCH` (replace upstream scraping), and `ROUTE` (override route dispatch). Each slot holds at most one callback; passing null clears it. Returning `-1` (`rssust_hook_fallback()`) declines takeover and falls back to the default logic. Symbols: `rssust_hook_set_serve` / `set_fetch` / `set_route`, `rssust_hook_serve_takeover`, `rssust_hook_clear` / `clear_all`, `rssust_hook_abi_version`, `rssust_hook_free_report_message`.
 
 ### Callback signatures and memory contract
 
@@ -105,7 +105,7 @@ typedef int32_t (*RouteHook)(const char *path, const char *query_json,
 
 - Return `-1` to fall back, `200` for a successful takeover with the body written to `*out_message`, or any other value as an error status. `body` and `out_message` may be null; other input strings stay valid only for the duration of the call.
 - `*out_message` must be allocated by `rssust_ffi_alloc` / `rssust_ffi_dup` (never C `malloc`); Rssust copies it and immediately frees it with `free_report_message`. Strings returned by `rssust_bridge_*` must be freed with `rssust_bridge_free` or `free_report_message`.
-- The `SERVE` hook only takes effect during startup of an `rssust` binary built with this feature. A pure C host that `dlopen`s the shared library already owns its server loop, so `SERVE` is not triggered there; only `ROUTE` and `FETCH` are meaningful for external hosts.
+- The `SERVE` hook is triggered automatically at startup of an `rssust` binary built with this feature, or explicitly by an external C host calling `rssust_hook_serve_takeover()` after registering it (returns `1` on takeover, `0` on fallback). That function is synchronous and needs no Tokio runtime in the host; the host then owns its accept loop and can dispatch requests through `request_from_ffi` / `rssust_bridge_route`.
 - Callbacks run on Tokio blocking threads under `config.server.timeout`; they must be thread-safe and non-blocking (a timeout returns an error on the Rust side but cannot kill a stuck C thread).
 - `catch_unwind` only covers Rust unwind panics; `panic=abort`, C++ exceptions, `abort()`, segfaults, SIGKILL/OOM, and host crashes are not catchable. Use a separate worker process + IPC if host crashes must be isolated.
 

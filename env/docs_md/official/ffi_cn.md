@@ -83,7 +83,7 @@ cargo build --lib --features ffi-dynamic
 新增两个模块：
 
 - `src/ffi_bridge.rs`：每个导出入口自带 `catch_unwind` 防护，把 panic 转成 `500 Report` / `null` / `-1`，只转接到已有实现，包括 `rssust_bridge_route`、`rssust_bridge_free`、`rssust_ffi_alloc`、`rssust_ffi_dup`、`rssust_ffi_abi_version`，以及纯 CPU 工具（`rssust_bridge_param_get`、`sanitize_xml_text`、`strip_script_style`、`resolve_url`、`truncate`、`now`、`rfc3339_to_rss`、`date_str_to_rss`、`rssust_bridge_build_rss`）。
-- `src/ffi_hooks.rs`：解耦的替换型钩子注册表，支持 `SERVE`（替换监听循环）、`FETCH`（替换爬虫上游）、`ROUTE`（覆盖路由分发）。每个槽位最多一个回调，传入 null 即清空；回调返回 `-1`（`rssust_hook_fallback()`）表示放弃接管并回退默认逻辑。相关符号：`rssust_hook_set_serve` / `set_fetch` / `set_route`、`rssust_hook_clear` / `clear_all`、`rssust_hook_abi_version`、`rssust_hook_free_report_message`。
+- `src/ffi_hooks.rs`：解耦的替换型钩子注册表，支持 `SERVE`（替换监听循环）、`FETCH`（替换爬虫上游）、`ROUTE`（覆盖路由分发）。每个槽位最多一个回调，传入 null 即清空；回调返回 `-1`（`rssust_hook_fallback()`）表示放弃接管并回退默认逻辑。相关符号：`rssust_hook_set_serve` / `set_fetch` / `set_route`、`rssust_hook_serve_takeover`、`rssust_hook_clear` / `clear_all`、`rssust_hook_abi_version`、`rssust_hook_free_report_message`。
 
 ### 回调签名与内存契约
 
@@ -103,7 +103,7 @@ typedef int32_t (*RouteHook)(const char *path, const char *query_json,
 
 - 回调返回 `-1` 表示回退；`200` 表示接管成功，消息写入 `*out_message`；其他值作为错误状态码/错误信息处理。`body`、`out_message` 可为 null，其余字符串指针在调用期间由 Rssust 持有。
 - `*out_message` 必须由 `rssust_ffi_alloc` / `rssust_ffi_dup` 分配（不可使用 C `malloc`）；Rssust 读取后立即用 `free_report_message` 释放。`rssust_bridge_*` 返回的字符串同样用 `rssust_bridge_free` 或 `free_report_message` 释放。
-- `SERVE` 钩子只在启用该 feature 编译的 `rssust` 二进制启动流程里生效；纯 C 宿主 `dlopen` 动态库时宿主自身已是服务入口，不会触发 `SERVE` 钩子（仅 `ROUTE` / `FETCH` 对外部宿主有意义）。
+- `SERVE` 钩子可在启用该 feature 编译的 `rssust` 二进制启动时自动触发，也可由外部 C 宿主注册后调用 `rssust_hook_serve_takeover()` 主动触发（返回 `1` 表示钩子已接管、`0` 表示回退）；该函数同步执行、不要求宿主自带 Tokio runtime，之后由宿主自行负责监听循环并调用 `request_from_ffi` / `rssust_bridge_route` 处理请求。
 - 回调在 Tokio blocking 线程执行并受 `config.server.timeout` 超时约束；必须线程安全，不得阻塞过久（超时只能让 Rust 侧返回错误，无法终止卡住的 C 线程）。
 - `catch_unwind` 只覆盖 Rust unwind panic；`panic=abort`、C++ 异常、`abort()`、段错误、SIGKILL/OOM 和宿主崩溃无法捕获。若需要隔离宿主崩溃，请使用独立 worker 进程 + IPC。
 

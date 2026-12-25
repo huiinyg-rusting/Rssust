@@ -56,4 +56,4 @@ cargo build --lib --features ffi-dynamic
 python3 test/ffi_dynamic_example.py --lib target/debug/librssust.so
 ```
 
-会检查 `catch_unwind` 转接层、工具函数转发、`ROUTE` 钩子接管/回退，以及用 `FETCH` 钩子离线替换 crates.io 上游。无需外网。
+会检查 `catch_unwind` 转接层、全部工具函数转发、`ROUTE` 钩子接管/回退/错误映射、`SERVE` 钩子接管/回退，以及用 `FETCH` 钩子离线替换 crates.io 上游。无需外网。

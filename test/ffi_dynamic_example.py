@@ -9,7 +9,8 @@
 
 演示内容：
 - catch_unwind 边界与工具函数转接（rssust_bridge_*）
-- ROUTE 钩子接管 / 回退（HOOK_FALLBACK = -1）
+- ROUTE 钩子接管 / 回退 / 错误映射（HOOK_FALLBACK = -1）
+- SERVE 钩子接管 / 回退（rssust_hook_serve_takeover）
 - FETCH 钩子替换爬虫上游（离线返回假 crates.io 响应，无需外网）
 """
 
@@ -40,6 +41,7 @@ HOOK_FETCH = 2
 HOOK_ROUTE = 3
 
 # 钩子回调返回 int32 状态码，并通过 out_message 交出 Rust 分配的字符串指针
+SERVE_CB = ctypes.CFUNCTYPE(ctypes.c_int32)
 ROUTE_CB = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_char_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p))
 FETCH_CB = ctypes.CFUNCTYPE(
     ctypes.c_int32,
@@ -59,6 +61,8 @@ def bind(lib):
     lib.rssust_ffi_dup.restype = ctypes.c_void_p
     lib.rssust_hook_abi_version.restype = ctypes.c_uint32
     lib.rssust_hook_fallback.restype = ctypes.c_int32
+    lib.rssust_hook_serve_takeover.argtypes = []
+    lib.rssust_hook_serve_takeover.restype = ctypes.c_int32
     lib.rssust_hook_set_serve.argtypes = [ctypes.c_void_p]
     lib.rssust_hook_set_fetch.argtypes = [ctypes.c_void_p]
     lib.rssust_hook_set_route.argtypes = [ctypes.c_void_p]
@@ -223,6 +227,30 @@ def main():
     assert "hooked_crate v1.2.3" in rss, rss[:200]
     lib.rssust_hook_clear_all()
     print("FETCH hook upstream replacement: ok")
+
+    # 5. SERVE 钩子：外部宿主可同步触发（返回 1 表示接管，0 表示回退）
+    @SERVE_CB
+    def serve_takeover():
+        return 0
+
+    @SERVE_CB
+    def serve_decline():
+        return HOOK_FALLBACK
+
+    @SERVE_CB
+    def serve_error():
+        return 42
+
+    assert lib.rssust_hook_serve_takeover() == 0
+    lib.rssust_hook_set_serve(ctypes.cast(serve_takeover, ctypes.c_void_p))
+    assert lib.rssust_hook_serve_takeover() == 1
+    lib.rssust_hook_set_serve(ctypes.cast(serve_decline, ctypes.c_void_p))
+    assert lib.rssust_hook_serve_takeover() == 0
+    lib.rssust_hook_set_serve(ctypes.cast(serve_error, ctypes.c_void_p))
+    assert lib.rssust_hook_serve_takeover() == 0
+    lib.rssust_hook_clear_all()
+    assert lib.rssust_hook_serve_takeover() == 0
+    print("SERVE hook takeover/fallback: ok")
 
     print("ALL OK")
 
