@@ -11,7 +11,8 @@ pub mod http;
 pub mod params;
 
 pub use content::{
-    env_search, no_double_quotes, resolve_url, sanitize_xml_text, strip_script_style, truncate,
+    env_search, escape_html, no_double_quotes, resolve_url, sanitize_xml_text, strip_script_style,
+    truncate,
 };
 pub use cookies::load_cookie_header;
 pub use datetime::{

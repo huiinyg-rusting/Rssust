@@ -5,9 +5,10 @@
 **Introduction:** GitHub Trending repositories (no official RSS, scraped)  
 **Address:** rssust://github_trending  
 **Example:** [rssust://github_trending](/github_trending?since=daily)  
+**robots.txt:** GitHub 的 robots.txt 允许抓取 /trending，无官方 RSS  
 **Parameter:**  
-    since (optional, daily/weekly/monthly, default daily)  
-    limit (optional, max 25, default 25)  
+    since (optional, daily/weekly/monthly, default daily; 其他值回退 daily)  
+    limit (optional, 1-25, default 25)  
 **Note:**  
-    robots.txt allows /trending. Returns repo name, description, language and stars-today.
-**Environment Variables:** GITHUB_TOKEN
+    Returns repo name, description, language and stars for the selected period.  
+**Environment Variables:** no

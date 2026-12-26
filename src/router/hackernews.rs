@@ -22,11 +22,7 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
         .cloned()
         .unwrap_or_else(|| "sources".to_string());
     let value = para.get("value").cloned().unwrap_or_default();
-    let limit = para
-        .get("limit")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(30)
-        .min(50);
+    let limit = opt_usize(&para, "limit", 30).clamp(1, 50);
 
     let mut api = String::from("https://hn.algolia.com/api/v1/search?hitsPerPage=");
     api.push_str(&limit.to_string());
@@ -88,10 +84,12 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
 
         let mut desc = format!(
             "<a href=\"{}\">Comments on Hacker News</a> ({} comments, {} points)",
-            story_url, num_comments, points
+            escape_html(&story_url),
+            num_comments,
+            points
         );
         if !url.is_empty() {
-            desc.push_str(&format!(" | <a href=\"{}\">Source</a>", url));
+            desc.push_str(&format!(" | <a href=\"{}\">Source</a>", escape_html(url)));
         }
 
         if route_type == "comments" {
@@ -111,7 +109,8 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
                         let text = k["text"].as_str().unwrap_or("");
                         comment_html.push_str(&format!(
                             "<div style=\"margin-top:6px\"><b>{}</b>: {}</div>",
-                            ca, text
+                            escape_html(ca),
+                            sanitize_xml_text(&escape_html(text))
                         ));
                         count += 1;
                     }
@@ -129,9 +128,9 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
 
         item_vec.push(
             ItemBuilder::default()
-                .title(Some(title))
+                .title(Some(sanitize_xml_text(&escape_html(&title))))
                 .link(link.clone())
-                .description(Some(desc))
+                .description(Some(sanitize_xml_text(&desc)))
                 .pub_date(pub_date)
                 .guid(if id.is_empty() {
                     rss::Guid {

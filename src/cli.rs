@@ -37,6 +37,9 @@ pub async fn handle_cli(args: &[String]) -> Result<bool> {
         "enable" => update_disabled_routes(&args[2..], false)?,
         "switch_page_state" => toggle_status_route()?,
         "change_port" => change_port(args.get(2).map(String::as_str))?,
+        "reload_config" | "reload-config" => reload_config()?,
+        "clear_cache" | "clear-cache" => clear_cache()?,
+        "check" => check_route(args.get(2).map(String::as_str)).await?,
         "show_config" => print_config()?,
         "config" => print_config()?,
         "print_config" => print_config()?,
@@ -334,6 +337,51 @@ fn parse_browser(browser: Option<&str>) -> Result<BrowserName> {
     }
 }
 
+fn reload_config() -> Result<()> {
+    config::reload_from_disk().context("Failed to reload config")?;
+    println!("Config reloaded from disk.");
+    println!(
+        "Applied now: routes.disabled, routes.rate_limit, server.timeout, server.status_route, cookie.origins"
+    );
+    println!("Requires restart: server.port, server.unix_socket, server.max_concurrent");
+    Ok(())
+}
+
+fn clear_cache() -> Result<()> {
+    let removed = crate::rate_limit::clear_all();
+    println!("Cleared {removed} cached upstream response(s).");
+    Ok(())
+}
+
+async fn check_route(target: Option<&str>) -> Result<()> {
+    let target = target
+        .ok_or_else(|| anyhow!("Please provide a route, e.g. /github_trending?since=daily"))?;
+    let (path, params) = crate::easyuser::parse_request_target(target);
+    let route = if path.starts_with('/') {
+        path
+    } else {
+        format!("/{path}")
+    };
+    let started = std::time::Instant::now();
+    let result = request_rules::request_rules(&route, params).await;
+    let elapsed = started.elapsed();
+    match result {
+        Ok(xml) => {
+            let items = xml.matches("<item>").count();
+            println!(
+                "ok\t{route}\t{}ms\t{items} items\t{} bytes",
+                elapsed.as_millis(),
+                xml.len()
+            );
+            Ok(())
+        }
+        Err(e) => {
+            println!("err\t{route}\t{}ms\t{e:#}", elapsed.as_millis());
+            Err(anyhow!("route check failed: {route}"))
+        }
+    }
+}
+
 fn print_usage() {
     println!("Usage: rssust [COMMAND]");
     println!("  (no arguments)          start the RSS server");
@@ -342,6 +390,9 @@ fn print_usage() {
     println!("  disable <ROUTE> [...]    disable one or more routes");
     println!("  enable <ROUTE> [...]     enable one or more routes");
     println!("  list                     list routes and their enabled state");
+    println!("  check <ROUTE[?q=...]>    run one route and report result");
+    println!("  clear_cache              clear in-memory upstream response cache");
+    println!("  reload_config            reload config.toml (safe fields only)");
     println!("  show_config              print the current configuration");
     println!("  config                   alias of `show_config`");
     println!("  change_port <PORT>       change the configured TCP port");

@@ -139,6 +139,17 @@ pub fn len() -> usize {
     lock_cache().len()
 }
 
+/// 清空全部上游响应缓存，返回被清理的条目数。
+pub fn clear_all() -> usize {
+    let mut map = lock_cache();
+    let count = map.len();
+    map.clear();
+    if count > 0 {
+        info!("Cleared {} cached upstream responses", count);
+    }
+    count
+}
+
 /// 启动后台清理任务，每分钟移除超过十分钟的缓存项。
 pub fn spawn_cleaner() {
     tokio::spawn(async {

@@ -9,15 +9,12 @@ const UA: &str = UA_CHROME;
 ///GitHub Trending repositories (no official RSS, robots.txt allows /trending).
 ///Params: since (daily/weekly/monthly, default daily), limit (optional, max 25, default 25)
 pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
-    let since = para
-        .get("since")
-        .cloned()
-        .unwrap_or_else(|| "daily".to_string());
-    let limit = para
-        .get("limit")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(25)
-        .min(25);
+    let since = match para.get("since").map(String::as_str) {
+        Some("weekly") => "weekly",
+        Some("monthly") => "monthly",
+        _ => "daily",
+    };
+    let limit = opt_usize(&para, "limit", 25).clamp(1, 25);
 
     let url = format!("https://github.com/trending?since={}", since);
     let html = fetch_reqwest_get_with_headers(&url, &[("User-Agent", UA)]).await?;
@@ -67,6 +64,11 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
                     .to_string()
             })
             .unwrap_or_default();
+        let stars_label = match since {
+            "weekly" => "Stars this week",
+            "monthly" => "Stars this month",
+            _ => "Stars today",
+        };
 
         let link = format!("https://github.com/{}", repo);
         let mut desc_html = String::new();
@@ -78,7 +80,7 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
             meta.push(format!("Language: {}", escape_html(&lang)));
         }
         if !stars.is_empty() {
-            meta.push(format!("Stars today: {}", escape_html(&stars)));
+            meta.push(format!("{}: {}", stars_label, escape_html(&stars)));
         }
         if !meta.is_empty() {
             desc_html.push_str(&format!("<p>{}</p>", meta.join("<br>")));
@@ -86,7 +88,7 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
 
         item_vec.push(
             ItemBuilder::default()
-                .title(Some(title))
+                .title(Some(escape_html(&title)))
                 .link(link)
                 .description(if desc_html.is_empty() {
                     None
@@ -114,11 +116,4 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
         .items(item_vec)
         .build();
     Ok(channel.to_string())
-}
-
-fn escape_html(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }

@@ -186,6 +186,24 @@ pub fn save_and_reload(config: Config) -> anyhow::Result<()> {
     update_and_save(move |current| *current = config)
 }
 
+/// 从磁盘重新读取 `config.toml` 并刷新运行时缓存。
+///
+/// 仅安全项会在运行中的服务里即时生效：`routes.disabled`、`routes.rate_limit`、
+/// `server.timeout`、`server.status_route`、`cookie.origins`。
+/// `server.port` / `server.unix_socket` / `server.max_concurrent` 需要重启服务。
+pub fn reload_from_disk() -> anyhow::Result<()> {
+    let path = exe_config_path()
+        .ok_or_else(|| anyhow::anyhow!("Failed to determine the config file path"))?;
+    let fresh = read_config();
+    let cache = CONFIG.get_or_init(|| RwLock::new(Config::default()));
+    let mut current = cache
+        .write()
+        .map_err(|_| anyhow::anyhow!("Configuration cache lock is poisoned"))?;
+    *current = fresh;
+    info!("Reloaded config from {}", path.display());
+    Ok(())
+}
+
 /// 返回当前运行时配置的 TOML 表示。
 pub fn current_config_toml() -> anyhow::Result<String> {
     Ok(toml::to_string_pretty(&*cached())?)

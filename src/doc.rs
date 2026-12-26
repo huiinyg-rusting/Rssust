@@ -189,6 +189,53 @@ fn check_route_consistency(exe_dir: &Path) -> Vec<String> {
     for name in doc_routes.difference(&request_routes) {
         issues.push(format!("文档 {} 存在但路由未在 request_rules 注册", name));
     }
+    for name in &doc_routes {
+        issues.extend(doc_metadata_issues(
+            &exe_dir.join("docs_md").join(format!("{}.md", name)),
+            name,
+        ));
+    }
+    issues
+}
+
+/// 校验单份路由文档的机器可读字段是否与文件名一致。
+fn doc_metadata_issues(path: &Path, name: &str) -> Vec<String> {
+    let mut issues = Vec::new();
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return vec![format!("无法读取文档 docs_md/{}.md", name)];
+    };
+    let plain = |s: &str| s.replace(['*', '`'], "");
+    let field = |prefix: &str| {
+        content
+            .lines()
+            .find(|l| l.starts_with(prefix))
+            .map(|l| plain(l.trim_start_matches(prefix)).trim().to_string())
+    };
+    let router_name = field("# Router-name:");
+    let address = field("**Address:**");
+    let intro = field("**Introduction:**");
+    if router_name.as_deref() != Some(name) {
+        issues.push(format!(
+            "docs_md/{}.md 的 Router-name ({:?}) 与文件名不一致",
+            name, router_name
+        ));
+    }
+    if let Some(addr) = address
+        && addr != format!("rssust://{}", name)
+    {
+        issues.push(format!(
+            "docs_md/{}.md 的 Address ({}) 与路由名不一致",
+            name, addr
+        ));
+    }
+    if intro.as_deref().unwrap_or("").is_empty() {
+        issues.push(format!("docs_md/{}.md 缺少 Introduction", name));
+    }
+    for key in ["**Parameter:**", "**Environment Variables:**"] {
+        if !content.contains(key) {
+            issues.push(format!("docs_md/{}.md 缺少 {}", name, key));
+        }
+    }
     issues
 }
 

@@ -3,6 +3,14 @@ use std::collections::HashMap;
 use std::ffi::CString;
 
 #[test]
+fn escapes_html_special_characters() {
+    assert_eq!(
+        content::escape_html("<a href=\"x\">a&b'c</a>"),
+        "&lt;a href=&quot;x&quot;&gt;a&amp;b&#39;c&lt;/a&gt;"
+    );
+}
+
+#[test]
 fn truncates_by_unicode_characters() {
     assert_eq!(content::truncate("你好世界", 2), "你好…");
     assert_eq!(content::truncate("你好", 2), "你好");

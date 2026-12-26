@@ -58,6 +58,14 @@ cd Rssust
 ./env/rssust docs
 ./env/rssust
 ```
+
+常用诊断/维护命令：
+```sh
+./env/rssust check /github_trending?since=daily   # 本地执行路由，输出耗时/条目数/错误
+./env/rssust clear_cache                           # 清空内存中的上游响应缓存
+./env/rssust reload_config                         # 重载 config.toml 的安全项
+```
+`reload_config` 仅即时生效：`routes.disabled`、`routes.rate_limit`、`server.timeout`、`server.status_route`、`cookie.origins`；`port/unix_socket/max_concurrent` 需重启。Unix 下也可用 `SIGHUP` 重载配置、`SIGUSR1` 清空缓存。
 来启动
 Windows用户：CMD（未经验证）
 ```shell

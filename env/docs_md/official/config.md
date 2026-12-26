@@ -70,6 +70,39 @@ unix_socket = "/run/rssust.sock"
 curl --unix-socket /run/rssust.sock http://localhost/zhihu_hot
 ```
 
+## Runtime reload / 运行时重载
+
+Safe fields can be reloaded without restarting the server:
+
+- `routes.disabled`
+- `routes.rate_limit`
+- `server.timeout`
+- `server.status_route`
+- `cookie.origins`
+
+Requires restart:
+
+- `server.port`
+- `server.unix_socket`
+- `server.max_concurrent`
+
+```bash
+# reload config.toml from exe directory
+./rssust reload_config
+
+# Unix signal (same safe-field scope)
+kill -HUP <pid>
+
+# clear in-memory upstream response cache
+./rssust clear_cache
+
+# Unix signal
+kill -USR1 <pid>
+```
+
+以下字段可在服务运行中重载（无需重启）：`routes.disabled`、`routes.rate_limit`、`server.timeout`、`server.status_route`、`cookie.origins`。  
+需要重启才生效：`server.port`、`server.unix_socket`、`server.max_concurrent`。可用 `rssust reload_config`（或 Unix `SIGHUP`）重载配置，用 `rssust clear_cache`（或 Unix `SIGUSR1`）清空上游响应缓存。
+
 ## Logging / 日志
 
 The program uses `tracing` as the logging backend. Our own code uses `tracing` macros directly

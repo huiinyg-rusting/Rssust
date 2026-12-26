@@ -50,11 +50,16 @@ cp target/release/rssust env/rssust
 ./env/rssust disable bilibili_dynamic
 ./env/rssust enable bilibili_dynamic
 ./env/rssust switch_page_state      # 切换 /status 状态路由
+./env/rssust check /github_trending # 本地执行路由，输出耗时/条目数/错误
+./env/rssust clear_cache            # 清空内存中的上游响应缓存
+./env/rssust reload_config          # 重载 config.toml 的安全项
 ./env/rssust docs                   # 生成 docs/ HTML（docs generate 同义）
 ./env/rssust docs download          # 下载与当前版本匹配的预构建文档
 ```
 
 管理命令执行完会退出，不会顺带启动 HTTP 服务。`docs` 和 `cookie` 子命令分别要求编译时启用对应 feature；默认 feature 集合已包含两者。`docs download` 需要 `docs-download` feature（GitHub Actions 发布构建已启用）。
+
+运行中的服务在 Unix 平台还可通过信号维护：`SIGHUP` 重载配置安全项（`routes.disabled`、`routes.rate_limit`、`server.timeout`、`server.status_route`、`cookie.origins`），`SIGUSR1` 清空内存中的上游响应缓存。`server.port`、`server.unix_socket`、`server.max_concurrent` 需重启才生效。
 
 ## 架构图
 
@@ -327,7 +332,7 @@ pub async fn route_dispatch(
 1. **定位目录**：以二进制文件所在目录为基础，输入目录为 `./docs_md`，输出目录为 `./docs`
 2. **生成 SUMMARY.md**：自动扫描 `docs_md/` 下的所有 `.md` 文件，按分类生成导航目录（官方文档 → 路由文档）
 3. **生成路由清单**：调用 `generate_api_file()` 自动重写 `official/routes.md`——读取每个路由文档的 `**Introduction:**` 字段，按 `#### 分组` 归类输出 `<a>` 链接清单（分组信息取自旧版 `routes.md`，新路由默认归入 `Other`）
-4. **三方对账**：调用 `check_route_consistency()` 比对 `src/router/mod.rs` 的 `pub mod` 声明、`src/request_rules.rs` 的 `routes!` 块、`docs_md/路由名.md` 文档三方路由集合，任何缺漏会输出 `DOC-ISS` 日志并使命令返回非零
+4. **三方对账**：调用 `check_route_consistency()` 比对 `src/router/mod.rs` 的 `pub mod` 声明、`src/request_rules.rs` 的 `routes!` 块、`docs_md/路由名.md` 文档三方路由集合，并校验每份路由文档的 `Router-name` / `Address` / `Introduction` / `Parameter` / `Environment Variables` 字段，任何缺漏会输出 `DOC-ISS` 日志并使命令返回非零
 5. **转换**：使用 `mdbook` 库将 Markdown 转为 HTML
 6. **后处理**：
    - 将 `official/` 子目录下的 HTML 提升到 `docs/` 根目录；

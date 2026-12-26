@@ -32,6 +32,15 @@ pub fn truncate(s: &str, n: usize) -> String {
     out
 }
 
+/// 转义 HTML 文本中的特殊字符，避免上游内容破坏 RSS 的 `<description>` XML 结构。
+pub fn escape_html(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
 /// 过滤 XML 1.0 不允许的字符（如上游正文偶发的 \x05 / \x1E 控制字符），避免 RSS 变成非法 XML
 pub fn sanitize_xml_text(s: &str) -> String {
     s.chars()

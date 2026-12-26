@@ -43,14 +43,19 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
 
         let mut desc = String::new();
         if !descr.is_empty() {
-            desc.push_str(&format!("<p>{}</p>", descr));
+            desc.push_str(&format!("<p>{}</p>", escape_html(descr)));
         }
         desc.push_str(&format!(
             "<p>版本 {} · 累计下载 {} · 近 90 天下载 {}</p>",
-            ver, downloads, recent
+            escape_html(&ver),
+            downloads,
+            recent
         ));
         if !repo.is_empty() {
-            desc.push_str(&format!("<p><a href=\"{}\">仓库</a></p>", repo));
+            desc.push_str(&format!(
+                "<p><a href=\"{}\">仓库</a></p>",
+                escape_html(repo)
+            ));
         }
 
         let title = if ver.is_empty() {
@@ -58,6 +63,7 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
         } else {
             format!("{} v{}", name, ver)
         };
+        let title = sanitize_xml_text(&escape_html(&title));
         item_vec.push(
             ItemBuilder::default()
                 .title(Some(title))

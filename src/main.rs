@@ -49,6 +49,11 @@ async fn main() {
     #[cfg(unix)]
     let mut sigterm =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+    #[cfg(unix)]
+    let mut sighup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup()).ok();
+    #[cfg(unix)]
+    let mut sigusr1 =
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::user_defined1()).ok();
     loop {
         tokio::select! {
             result = listener.accept() => {
@@ -69,19 +74,45 @@ async fn main() {
                 #[cfg(unix)]
                 {
                     match sigterm.as_mut() {
-                        Some(s) => {
-                            s.recv().await;
-                        }
+                        Some(s) => { s.recv().await; }
                         None => std::future::pending::<()>().await,
                     }
                 }
                 #[cfg(not(unix))]
-                {
-                    std::future::pending::<()>().await;
-                }
+                { std::future::pending::<()>().await; }
             }, if cfg!(unix) => {
                 info!("Received SIGTERM, shutdown requested");
                 break;
+            }
+            _ = async {
+                #[cfg(unix)]
+                {
+                    match sighup.as_mut() {
+                        Some(s) => { s.recv().await; }
+                        None => std::future::pending::<()>().await,
+                    }
+                }
+                #[cfg(not(unix))]
+                { std::future::pending::<()>().await; }
+            }, if cfg!(unix) => {
+                match config::reload_from_disk() {
+                    Ok(()) => info!("Config reloaded (safe fields: routes.disabled/rate_limit, server.timeout/status_route, cookie.origins)"),
+                    Err(e) => warn!("Config reload failed: {}", e),
+                }
+            }
+            _ = async {
+                #[cfg(unix)]
+                {
+                    match sigusr1.as_mut() {
+                        Some(s) => { s.recv().await; }
+                        None => std::future::pending::<()>().await,
+                    }
+                }
+                #[cfg(not(unix))]
+                { std::future::pending::<()>().await; }
+            }, if cfg!(unix) => {
+                let removed = rssust::rate_limit::clear_all();
+                info!("Cleared {} cached upstream response(s) by SIGUSR1", removed);
             }
         }
     }
