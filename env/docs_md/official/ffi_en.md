@@ -110,3 +110,16 @@ typedef int32_t (*RouteHook)(const char *path, const char *query_json,
 - `catch_unwind` only covers Rust unwind panics; `panic=abort`, C++ exceptions, `abort()`, segfaults, SIGKILL/OOM, and host crashes are not catchable. Use a separate worker process + IPC if host crashes must be isolated.
 
 Run `python3 test/ffi_dynamic_example.py --lib target/debug/librssust.so` to verify the bridge and hook takeover/fallback (the FETCH hook demonstrates offline replacement of the crates.io upstream).
+
+## Experimental `ffi-plugins` feature (server-side plugin loading)
+
+`ffi-plugins` depends on `ffi-dynamic` and adds `libloading`. At startup, an enabled `rssust` binary scans platform shared libraries in `plugins/` next to the executable (`.so` / `.dylib` / `.dll`); `RSSUST_PLUGIN=/abs/path/plugin.so` loads a single plugin explicitly. Each plugin exports:
+
+```c
+uint32_t rssust_plugin_init(const PluginHostApi *api);
+```
+
+The return value must equal `api->abi_version` (currently `1`) or the plugin is skipped with a warning. `PluginHostApi` exposes only function pointers (register ROUTE/FETCH/SERVE hooks, `ffi_alloc/ffi_dup/free`, `bridge_route`), so plugins do not need to link back to `librssust.so`. Loaded libraries stay resident for process lifetime; plugin errors or ABI mismatches do not prevent server startup.
+
+Run `python3 test/ffi_plugin_smoke.py --bin ./target/debug/rssust` (builds a test plugin and verifies the `/from_plugin` route).
+

@@ -22,6 +22,8 @@ async fn main() {
     if !start_server {
         return;
     }
+    #[cfg(feature = "ffi-plugins")]
+    rssust::ffi_plugins::load_plugins();
     #[cfg(feature = "ffi-dynamic")]
     if rssust::ffi_hooks::serve_takeover().await {
         return;

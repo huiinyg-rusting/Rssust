@@ -57,3 +57,12 @@ python3 test/ffi_dynamic_example.py --lib target/debug/librssust.so
 ```
 
 会检查 `catch_unwind` 转接层、全部工具函数转发、`ROUTE` 钩子接管/回退/错误映射、`SERVE` 钩子接管/回退，以及用 `FETCH` 钩子离线替换 crates.io 上游。无需外网。
+
+## 5. FFI 服务端插件加载（需 `ffi-plugins` feature）
+
+```bash
+cargo build --features ffi-plugins
+python3 test/ffi_plugin_smoke.py --bin ./target/debug/rssust
+```
+
+会编译一个测试 C 插件放到临时 `plugins/`，验证 `/from_plugin` 路由与插件加载日志。需要本机 `cc`/`gcc`。

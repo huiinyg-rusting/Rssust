@@ -108,3 +108,16 @@ typedef int32_t (*RouteHook)(const char *path, const char *query_json,
 - `catch_unwind` 只覆盖 Rust unwind panic；`panic=abort`、C++ 异常、`abort()`、段错误、SIGKILL/OOM 和宿主崩溃无法捕获。若需要隔离宿主崩溃，请使用独立 worker 进程 + IPC。
 
 可运行 `python3 test/ffi_dynamic_example.py --lib target/debug/librssust.so` 验证桥接与三个钩子的接管/回退（FETCH 钩子演示离线替换 crates.io 上游）。
+
+## 实验性 `ffi-plugins` feature（服务端插件加载）
+
+`ffi-plugins` 依赖 `ffi-dynamic` 并新增 `libloading`。启用后 `rssust` 服务启动时会扫描可执行文件同目录 `plugins/` 下的平台动态库（`.so` / `.dylib` / `.dll`），也支持 `RSSUST_PLUGIN=/abs/path/plugin.so` 显式加载单个插件。每个插件导出：
+
+```c
+uint32_t rssust_plugin_init(const PluginHostApi *api);
+```
+
+返回值必须等于 `api->abi_version`（当前 `1`）才视为加载成功；否则跳过并记录告警。`PluginHostApi` 只传函数指针（注册 ROUTE/FETCH/SERVE 钩子、`ffi_alloc/ffi_dup/free`、`bridge_route`），插件不必反向链接 `librssust.so`。库会常驻进程，避免已注册回调失效；插件出错/版本不匹配不阻止服务启动。
+
+可运行 `python3 test/ffi_plugin_smoke.py --bin ./target/debug/rssust`（会编译一个测试插件并验证 `/from_plugin` 路由）。
+

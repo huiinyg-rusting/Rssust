@@ -14,6 +14,8 @@ pub mod easyuser;
 pub mod ffi_bridge;
 #[cfg(feature = "ffi-dynamic")]
 pub mod ffi_hooks;
+#[cfg(feature = "ffi-plugins")]
+pub mod ffi_plugins;
 pub mod logger;
 pub mod rate_limit;
 pub mod request_rules;
