@@ -341,7 +341,7 @@ fn reload_config() -> Result<()> {
     config::reload_from_disk().context("Failed to reload config")?;
     println!("Config reloaded from disk.");
     println!(
-        "Applied now: routes.disabled, routes.rate_limit, server.timeout, server.status_route, cookie.origins"
+        "Applied now: routes.disabled, routes.rate_limit, server.timeout, server.status_route, cookie.origins/include/exclude/ignore_expired"
     );
     println!("Requires restart: server.port, server.unix_socket, server.max_concurrent");
     Ok(())

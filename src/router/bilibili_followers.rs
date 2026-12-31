@@ -1,3 +1,4 @@
+// rssust-cookie-origin: https://bilibili.com
 use crate::easyuser::*;
 use anyhow::{Error, Result, anyhow};
 use rss::*;
@@ -24,23 +25,26 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(1);
 
-    let cookie_header = load_cookie_header(Some("bilibili.com")).ok().flatten();
-    if cookie_header.is_none() {
+    let stat_url = format!("https://api.bilibili.com/x/relation/stat?vmid={}", vmid);
+    let list_url = format!(
+        "https://api.bilibili.com/x/relation/followers?vmid={}&pn={}&ps={}",
+        vmid, pn, limit
+    );
+
+    let cookie = cookie_header_for_url(&list_url);
+    if cookie.is_none() {
         return Err(anyhow!(
             "UP主粉丝列表需要登录态，请先配置 cookies.json (bilibili.com) 中的 Cookie"
         ));
     }
 
     let referer = format!("https://space.bilibili.com/{}/", vmid);
-    let ua = UA_CHROME;
-    let cookie = cookie_header.unwrap_or_default();
-    let headers: Vec<(&str, &str)> = vec![
-        ("Referer", referer.as_str()),
-        ("User-Agent", ua),
-        ("Cookie", cookie.as_str()),
-    ];
+    let mut headers: Vec<(&str, &str)> =
+        vec![("Referer", referer.as_str()), ("User-Agent", UA_CHROME)];
+    if let Some(c) = &cookie {
+        headers.push(("Cookie", c));
+    }
 
-    let stat_url = format!("https://api.bilibili.com/x/relation/stat?vmid={}", vmid);
     let count_json: Value = serde_json::from_str(
         fetch_reqwest_get_with_headers(&stat_url, &headers)
             .await?
@@ -51,10 +55,6 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
         .and_then(Value::as_i64)
         .unwrap_or(0);
 
-    let list_url = format!(
-        "https://api.bilibili.com/x/relation/followers?vmid={}&pn={}&ps={}",
-        vmid, pn, limit
-    );
     let resp = fetch_reqwest_get_with_headers(&list_url, &headers).await?;
     let json: Value = match serde_json::from_str(&resp) {
         Ok(v) => v,

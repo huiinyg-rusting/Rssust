@@ -43,7 +43,7 @@ git clone https://github.com/huiinyg-rusting/Rssust
 cd Rssust
 ./build.sh
 ```
-`build.sh` 会依次执行：`cargo build --release` → 把二进制拷到 `env/` → `./env/rssust cookie firefox`（按 config.toml 的 origins 导出 cookies）→ `./env/rssust docs` → 启动服务器。
+`build.sh` 会依次执行：`cargo build --release` → 把二进制拷到 `env/` → `./env/rssust cookie firefox`（导出域名自动推导（按路由 cookie 标记/运行时请求），无需手工注册）→ `./env/rssust docs` → 启动服务器。
 开发调试用 `./build_dev.sh`（fmt + debug 编译 + 拷贝 + 启动，不导出 cookies）。
 想用 rhai 脚本写路由（不写 Rust），编译时额外加 `--features scripts`：
 ```sh
@@ -56,7 +56,7 @@ cargo build --release --features scripts
 cargo build --release --features docs-download
 ```
 
-然后没有版本更新的时候，你可以输入如下命令来更新html文档以及从浏览器抓取cookies（导出范围由 `config.toml` 的 `[cookie] origins` 决定，默认只有 bilibili，不会抓取全部 cookies，请放心使用；详见 [cookie 配置指南](cookie.md)）：
+然后没有版本更新的时候，你可以输入如下命令来更新html文档以及从浏览器抓取cookies（导出域名自动推导（按路由 cookie 标记/运行时请求），无需手工注册，不会抓取全部 cookies；详见 [cookie 配置指南](cookie.md)）：
 ```sh
 cd Rssust
 ./env/rssust cookie firefox

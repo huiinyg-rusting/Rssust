@@ -219,7 +219,7 @@ Example format:
   "expirationDate": 1893456000
 }
 ```
-All cookies are in the same JSON file, which is read on demand at runtime (`easyuser::load_cookie_header()` builds the `Cookie` header filtered by domain); no import at startup.
+All cookies live in one `cookies.json`. Routes requiring login state explicitly call `cookie_header_for_url(&url)` to select cookies by target URL (domain/path/secure) plus `[cookie]` include/exclude/expiry rules and add the `Cookie` header; ordinary requests never get cookies injected automatically.
 
 Tips: You can use the Cookie-Editor extension to export as JSON to clipboard and then merge.
 

@@ -43,7 +43,7 @@ git clone https://github.com/huiinyg-rusting/Rssust
 cd Rssust
 ./build.sh
 ```
-`build.sh` 会依次执行：`cargo build --release` → 把二进制拷到 `env/` → `./env/rssust cookie firefox`（按 config.toml 的 origins 导出 cookies）→ `./env/rssust docs` → 启动服务器。
+`build.sh` 会依次执行：`cargo build --release` → 把二进制拷到 `env/` → `./env/rssust cookie firefox`（导出域名自动从路由/运行时请求推导）→ `./env/rssust docs` → 启动服务器。
 开发调试用 `./build_dev.sh`（fmt + debug 编译 + 拷贝 + 启动，不导出 cookies）。
 想用 rhai 脚本写路由（不写 Rust），编译时额外加 `--features scripts`：
 ```sh
@@ -51,7 +51,7 @@ cargo build --release --features scripts
 ```
 脚本放进 exe 同目录的 `scripts/`，文件名即路由名，写法见[脚本路由说明](env/docs_md/official/script_route_cn.md)。
 
-然后没有版本更新的时候，你可以输入如下命令来更新html文档以及从浏览器抓取cookies（导出范围由 `config.toml` 的 `[cookie] origins` 决定，默认只有 bilibili；详见[cookie 配置指南](env/docs_md/official/cookie.md)）：
+然后没有版本更新的时候，你可以输入如下命令来更新html文档以及从浏览器抓取cookies（导出域名自动推导（按路由 cookie 标记/运行时请求），无需手工注册；详见[cookie 配置指南](env/docs_md/official/cookie.md)）：
 ```sh
 cd Rssust
 ./env/rssust cookie firefox
@@ -65,7 +65,7 @@ cd Rssust
 ./env/rssust clear_cache                           # 清空内存中的上游响应缓存
 ./env/rssust reload_config                         # 重载 config.toml 的安全项
 ```
-`reload_config` 仅即时生效：`routes.disabled`、`routes.rate_limit`、`server.timeout`、`server.status_route`、`cookie.origins`；`port/unix_socket/max_concurrent` 需重启。Unix 下也可用 `SIGHUP` 重载配置、`SIGUSR1` 清空缓存。
+`reload_config` 仅即时生效：`routes.disabled`、`routes.rate_limit`、`server.timeout`、`server.status_route`、`cookie.origins/include/exclude/ignore_expired`；`port/unix_socket/max_concurrent` 需重启。Unix 下也可用 `SIGHUP` 重载配置、`SIGUSR1` 清空缓存。
 来启动
 Windows用户：CMD（未经验证）
 ```shell

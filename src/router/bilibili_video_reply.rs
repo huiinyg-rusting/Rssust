@@ -1,3 +1,4 @@
+// rssust-cookie-origin: https://bilibili.com
 use crate::easyuser::*;
 use anyhow::{Error, Result, anyhow};
 use md5::{Digest, Md5};
@@ -169,22 +170,16 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
     );
     let url = format!("https://api.bilibili.com/x/v2/reply/wbi/main?{}", query);
 
-    let cookie = load_cookie_header(Some("bilibili.com"))
-        .ok()
-        .flatten()
-        .unwrap_or_default();
-
+    let cookie = cookie_header_for_url(&url);
+    let mut headers: Vec<(&str, &str)> =
+        vec![("User-Agent", UA_CHROME), ("Referer", link.as_str())];
+    if let Some(c) = &cookie {
+        headers.push(("Cookie", c));
+    }
     let json: Value = serde_json::from_str(
-        fetch_reqwest_get_with_headers(
-            &url,
-            &[
-                ("User-Agent", UA_CHROME),
-                ("Referer", link.as_str()),
-                ("Cookie", cookie.as_str()),
-            ],
-        )
-        .await?
-        .as_str(),
+        fetch_reqwest_get_with_headers(&url, &headers)
+            .await?
+            .as_str(),
     )?;
 
     let replies = json

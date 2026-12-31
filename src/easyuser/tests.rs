@@ -2,6 +2,62 @@ use super::{content, datetime, ffi, params};
 use std::collections::HashMap;
 use std::ffi::CString;
 
+fn sample_cookies() -> Vec<serde_json::Value> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64();
+    serde_json::json!([
+        {"name": "sid", "value": "abc", "domain": ".bilibili.com", "path": "/", "secure": true, "expirationDate": now + 3600.0},
+        {"name": "theme", "value": "dark", "domain": "api.bilibili.com", "path": "/x/", "secure": false},
+        {"name": "old", "value": "expired", "domain": ".bilibili.com", "path": "/", "expirationDate": now - 10.0},
+        {"name": "track", "value": "1", "domain": ".bilibili.com", "path": "/"},
+        {"name": "other", "value": "2", "domain": "example.com", "path": "/"}
+    ])
+    .as_array()
+    .unwrap()
+    .clone()
+}
+
+#[test]
+fn cookie_filter_applies_include_exclude_and_expiry() {
+    let cookies = sample_cookies();
+    let filter = super::CookieFilter {
+        include: vec!["bilibili.com".into()],
+        exclude: vec!["track".into()],
+        ignore_expired: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        filter.select(&cookies).as_deref(),
+        Some("sid=abc; theme=dark")
+    );
+}
+
+#[test]
+fn cookie_filter_respects_url_scheme_domain_and_path() {
+    let cookies = sample_cookies();
+    let filter = super::CookieFilter {
+        url: Some(reqwest::Url::parse("https://api.bilibili.com/x/web-interface").unwrap()),
+        ignore_expired: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        filter.select(&cookies).as_deref(),
+        Some("sid=abc; theme=dark; track=1")
+    );
+
+    let filter = super::CookieFilter {
+        url: Some(reqwest::Url::parse("http://api.bilibili.com/x/web-interface").unwrap()),
+        ignore_expired: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        filter.select(&cookies).as_deref(),
+        Some("theme=dark; track=1")
+    );
+}
+
 #[test]
 fn escapes_html_special_characters() {
     assert_eq!(
@@ -110,4 +166,10 @@ fn cstring_round_trip_and_null_pointer() {
 #[test]
 fn rejects_interior_nul() {
     assert!(ffi::string_to_cstring("a\0b", true).is_null());
+}
+
+#[test]
+fn records_observed_origins() {
+    super::http::record_origin("https://api.bilibili.com/x/web-interface?a=1");
+    assert!(super::http::observed_origins().contains(&"https://api.bilibili.com".to_string()));
 }

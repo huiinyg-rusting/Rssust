@@ -1,3 +1,4 @@
+// rssust-cookie-origin: https://bilibili.com
 use crate::easyuser::*;
 use anyhow::{Error, Result, anyhow};
 use regex::Regex;
@@ -28,7 +29,7 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
     );
     let referer = format!("https://search.bilibili.com/all?keyword={}", kw_url_encoded);
 
-    let cookie = load_cookie_header(Some("bilibili.com")).ok().flatten();
+    let cookie = cookie_header_for_url(&url);
     let mut headers: Vec<(&str, &str)> = vec![("Referer", referer.as_str())];
     if let Some(c) = &cookie {
         headers.push(("Cookie", c));

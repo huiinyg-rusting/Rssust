@@ -14,7 +14,7 @@ pub use content::{
     env_search, escape_html, no_double_quotes, resolve_url, sanitize_xml_text, strip_script_style,
     truncate,
 };
-pub use cookies::load_cookie_header;
+pub use cookies::{CookieFilter, cookie_header_for_url, load_cookie_header_for_url};
 pub use datetime::{
     chinese_date_to_parse, date_str_to_rss, datetime_str_to_rss, now, rfc2822_to_rss,
     rfc3339_to_rss, rfc3339_to_rss_utc, timestamp_to_rss, utc_str_to_rss,
@@ -25,7 +25,7 @@ pub use http::{
     UA_CHROME, client_with_cookie, fetch_browser_get, fetch_browser_get_with_headers,
     fetch_browser_get_with_headers_profile, fetch_browser_get_with_profile, fetch_reqwest_get,
     fetch_reqwest_get_with_headers, fetch_reqwest_get_with_retry, fetch_reqwest_post,
-    fetch_reqwest_post_json, fetch_reqwest_post_json_with_headers,
+    fetch_reqwest_post_json, fetch_reqwest_post_json_with_headers, observed_origins,
 };
 pub(crate) use params::parse_request_target;
 

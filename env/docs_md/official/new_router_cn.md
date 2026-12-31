@@ -206,7 +206,11 @@ env/
    "sameSite": "Lax",
    "expirationDate": 1893456000
  }
- 所有的cookies挤在同一个json文件，程序运行时按需读取（`easyuser::load_cookie_header()` 会按域名过滤拼装成 `Cookie` 头），无需启动时导入。
+ 所有 cookies 放在同一个 `cookies.json`；需要登录态的路由显式调用 `cookie_header_for_url(&url)`，按目标 URL 筛选（域名/路径/secure）并应用 `[cookie]` 的 include/exclude/过期规则，再放入 `Cookie` 请求头（普通请求不会自动携带 Cookie）。同时在路由源码顶部加一行标记，供 `rssust cookie <browser>` 按需导出域名（不必全量导出所有上游）：
+
+```rust
+// rssust-cookie-origin: https://bilibili.com
+```
 Tips：可以使用扩展 Cookie-Editor导出为json到剪贴板再合并。
 ### 文档的编写！
 在`env/docs_md/`下新建 你的路由名.md 的文件，复制粘贴一下再慢慢填：

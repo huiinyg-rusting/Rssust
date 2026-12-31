@@ -59,7 +59,7 @@ cp target/release/rssust env/rssust
 
 管理命令执行完会退出，不会顺带启动 HTTP 服务。`docs` 和 `cookie` 子命令分别要求编译时启用对应 feature；默认 feature 集合已包含两者。`docs download` 需要 `docs-download` feature（GitHub Actions 发布构建已启用）。
 
-运行中的服务在 Unix 平台还可通过信号维护：`SIGHUP` 重载配置安全项（`routes.disabled`、`routes.rate_limit`、`server.timeout`、`server.status_route`、`cookie.origins`），`SIGUSR1` 清空内存中的上游响应缓存。`server.port`、`server.unix_socket`、`server.max_concurrent` 需重启才生效。
+运行中的服务在 Unix 平台还可通过信号维护：`SIGHUP` 重载配置安全项（`routes.disabled`、`routes.rate_limit`、`server.timeout`、`server.status_route`、`cookie.origins/include/exclude/ignore_expired`），`SIGUSR1` 清空内存中的上游响应缓存。`server.port`、`server.unix_socket`、`server.max_concurrent` 需重启才生效。
 
 ## 架构图
 

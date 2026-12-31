@@ -1,6 +1,34 @@
 use anyhow::{Error, anyhow};
-use std::sync::OnceLock;
+use std::collections::BTreeSet;
+use std::sync::{Mutex, OnceLock};
 use tracing::{debug, warn};
+
+/// 运行时实际访问过的上游 origin，供 Cookie 导出自动推导域名，无需手工配置。
+static OBSERVED_ORIGINS: OnceLock<Mutex<BTreeSet<String>>> = OnceLock::new();
+
+fn observed() -> &'static Mutex<BTreeSet<String>> {
+    OBSERVED_ORIGINS.get_or_init(|| Mutex::new(BTreeSet::new()))
+}
+
+/// 记录一次上游请求对应的 `scheme://host`。
+pub fn record_origin(url: &str) {
+    if let Ok(parsed) = reqwest::Url::parse(url)
+        && let Some(host) = parsed.host_str()
+    {
+        let origin = format!("{}://{}", parsed.scheme(), host);
+        if let Ok(mut set) = observed().lock() {
+            set.insert(origin);
+        }
+    }
+}
+
+/// 返回进程运行期间实际访问过的上游 origin（排序去重）。
+pub fn observed_origins() -> Vec<String> {
+    observed()
+        .lock()
+        .map(|set| set.iter().cloned().collect())
+        .unwrap_or_default()
+}
 
 /// 路由请求中使用的默认 Chrome User-Agent。
 pub const UA_CHROME: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -68,6 +96,7 @@ where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = Result<String, Error>>,
 {
+    record_origin(url);
     if let Some(ttl) = crate::rate_limit::current_ttl() {
         let key = crate::rate_limit::make_key(method, url, headers);
         if let Some(cached) = crate::rate_limit::get_cached(&key, ttl) {
@@ -103,6 +132,7 @@ pub async fn fetch_reqwest_post(
     header: Option<reqwest::header::HeaderMap>,
 ) -> Result<String, Error> {
     debug!("POST {}", url);
+    record_origin(url);
     let headers = header.unwrap_or_default();
     log_err(
         url,
@@ -113,6 +143,7 @@ pub async fn fetch_reqwest_post(
 /// 发送 JSON POST 请求并返回响应正文文本。
 pub async fn fetch_reqwest_post_json(url: &str, json_body: &str) -> Result<String, Error> {
     debug!("POST {} (json)", url);
+    record_origin(url);
     log_err(
         url,
         async {
@@ -192,13 +223,15 @@ pub async fn fetch_browser_get(url: &str) -> Result<String, Error> {
 /// 使用指定浏览器配置发送带 TLS 指纹伪装的 GET 请求。
 pub async fn fetch_browser_get_with_profile(url: &str, profile: &str) -> Result<String, Error> {
     debug!("GET (browser/{}) {}", profile, url);
+    record_origin(url);
     let opts = curl_impersonate_cli::download::DownloadOptions::default();
     let bin = curl_impersonate_cli::download::ensure_binary(profile, &opts)
         .await
         .map_err(|e| anyhow!("ensure binary failed: {}", e))?;
-    let resp = curl_impersonate_cli::Request::get(bin, url)
+    let req = curl_impersonate_cli::Request::get(bin, url)
         .follow_redirects(true)
-        .timeout_secs(timeout().as_secs_f64())
+        .timeout_secs(timeout().as_secs_f64());
+    let resp = req
         .send()
         .await
         .map_err(|e| anyhow!("browser get failed: {}", e))?;
@@ -224,6 +257,7 @@ pub async fn fetch_browser_get_with_headers_profile(
     profile: &str,
 ) -> Result<String, Error> {
     debug!("GET (browser/{}) {} (with headers)", profile, url);
+    record_origin(url);
     let opts = curl_impersonate_cli::download::DownloadOptions::default();
     let bin = curl_impersonate_cli::download::ensure_binary(profile, &opts)
         .await

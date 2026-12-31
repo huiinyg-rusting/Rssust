@@ -96,7 +96,7 @@ async fn main() {
                 { std::future::pending::<()>().await; }
             }, if cfg!(unix) => {
                 match config::reload_from_disk() {
-                    Ok(()) => info!("Config reloaded (safe fields: routes.disabled/rate_limit, server.timeout/status_route, cookie.origins)"),
+                    Ok(()) => info!("Config reloaded (safe fields: routes.disabled/rate_limit, server.timeout/status_route, cookie.origins/include/exclude/ignore_expired)"),
                     Err(e) => warn!("Config reload failed: {}", e),
                 }
             }

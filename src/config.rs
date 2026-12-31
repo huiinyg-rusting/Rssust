@@ -21,7 +21,7 @@ pub fn init() {
     if !path.exists() {
         // config.toml 不存在时生成默认配置；max_concurrent 填入实际 CPU 核心数作为基数
         let default_config = format!(
-            "[server]\nport = 7878\nmax_concurrent = {}\ntimeout = 60\nstatus_route = false\n# unix_socket = \"/run/rssust.sock\"\n\n[routes]\ndisabled = []\nrate_limit = {{}}\n\n[cookie]\norigins = [\"https://bilibili.com\"]",
+            "[server]\nport = 7878\nmax_concurrent = {}\ntimeout = 60\nstatus_route = false\n# unix_socket = \"/run/rssust.sock\"\n\n[routes]\ndisabled = []\nrate_limit = {{}}\n\n[cookie]\n# 导出域名自动推导；可选 include/exclude/ignore_expired",
             detect_cpu_cores()
         );
         match fs::write(&path, default_config) {
@@ -138,6 +138,12 @@ pub struct RoutesConfig {
 pub struct CookieConfig {
     /// Cookie 导出时需要访问的站点来源列表。
     pub origins: Option<Vec<String>>,
+    /// 仅保留 name 或 domain 命中这些子串的 Cookie；为空表示不限。
+    pub include: Option<Vec<String>>,
+    /// 丢弃 name 或 domain 命中这些子串的 Cookie。
+    pub exclude: Option<Vec<String>>,
+    /// 是否跳过已过期的 Cookie，默认 true。
+    pub ignore_expired: Option<bool>,
 }
 
 /// 将配置序列化为 TOML 并写入指定路径。
@@ -269,6 +275,35 @@ pub fn cookie_origins() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// 返回 Cookie 筛选的白名单子串；为空表示不限制。
+pub fn cookie_include() -> Vec<String> {
+    cached()
+        .cookie
+        .as_ref()
+        .and_then(|c: &CookieConfig| c.include.as_ref())
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// 返回 Cookie 筛选的黑名单子串。
+pub fn cookie_exclude() -> Vec<String> {
+    cached()
+        .cookie
+        .as_ref()
+        .and_then(|c: &CookieConfig| c.exclude.as_ref())
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// 是否跳过过期 Cookie；默认 true。
+pub fn cookie_ignore_expired() -> bool {
+    cached()
+        .cookie
+        .as_ref()
+        .and_then(|c: &CookieConfig| c.ignore_expired)
+        .unwrap_or(true)
+}
+
 /// 判断是否开放 `/status` 状态页；未配置时默认关闭。
 pub fn status_route_enabled() -> bool {
     cached()
@@ -287,4 +322,21 @@ pub fn unix_socket() -> Option<String> {
         .map(|p| p.trim())
         .filter(|p| !p.is_empty())
         .map(str::to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+
+    #[test]
+    fn parses_cookie_filter_fields() {
+        let cfg: Config = toml::from_str(
+            "[cookie]\norigins = [\"https://bilibili.com\"]\ninclude = [\"SESSDATA\"]\nexclude = [\"_ga\"]\nignore_expired = false\n",
+        )
+        .unwrap();
+        let cookie = cfg.cookie.unwrap();
+        assert_eq!(cookie.include.unwrap(), vec!["SESSDATA"]);
+        assert_eq!(cookie.exclude.unwrap(), vec!["_ga"]);
+        assert_eq!(cookie.ignore_expired, Some(false));
+    }
 }

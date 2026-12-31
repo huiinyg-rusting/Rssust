@@ -265,11 +265,12 @@ fetch_reqwest_get_with_retry("https://api.example.com/data", &[("User-Agent", UA
 
 将字符串值解析为布尔值。支持 `"1"` / `"true"` / `"True"` → `true`，`"0"` / `"false"` / `"False"` → `false`，其他值尝试 `parse()`，`None` 返回 `default`。
 
-### load_cookie_header()
+### load_cookie_header_for_url() / cookie_header_for_url()
 
-**签名**: `pub fn load_cookie_header(domain_filter: Option<&str>) -> Result<Option<String>>`
+**签名**: `pub fn load_cookie_header_for_url(url: &str) -> Result<Option<String>>`  
+**签名**: `pub fn cookie_header_for_url(url: &str) -> Option<String>`
 
-从二进制同目录的 `cookies.json` 加载 Cookie，返回 `name=value; name=value...` 格式的字符串。可传入 `domain_filter` 只返回指定域名的 Cookie（如 `Some("bilibili.com")`）。
+按目标 URL（scheme/host/path）从二进制同目录的 `cookies.json` 筛选 Cookie，返回 `name=value; ...`。同时应用 `[cookie]` 的 `include/exclude/ignore_expired` 规则；`cookie_header_for_url()` 是前者忽略错误（并记录 warn）的便捷封装。Cookie 不会自动注入所有请求，只有需要登录态的路由显式调用并把结果放进请求头。
 
 ### resolve_url()
 
@@ -393,7 +394,7 @@ item_vec.sort_by(|a, b| {
 
 - 路由中必须导入 `use crate::easyuser::*;`
 - 从 JSON 提取字符串后记得用 `no_double_quotes()` 清理
-- 需要携带 Cookie 时，用 `fetch_reqwest_get_with_headers()` 配合 `load_cookie_header()`
+- 需要登录态时调用 `cookie_header_for_url(&url)`，按请求 URL 筛选（域名/路径/secure + `[cookie]` 规则）后显式放入 `Cookie` 请求头；普通路由不会自动携带 Cookie
 - **所有 fetch 调用都要加 `.await`**（`async fn`），且不要在持有 scraper 的 `Html`/`Selector`/`ElementRef` 时跨 `.await`（它们不是 `Send`），详见 `new_router_cn.md` 的同步转异步章节
 - HTML 列表页优先只抓列表、不抓详情；相对链接用 `resolve_url()`，日期用现成 helper，输出前用 `sanitize_xml_text()` 清洗
 - 对间歇性断连的站点用 `fetch_reqwest_get_with_retry()`；被 Cloudflare 等按 TLS 指纹拦截的站点用 `fetch_browser_get*()`

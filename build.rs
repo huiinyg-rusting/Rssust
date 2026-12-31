@@ -10,6 +10,10 @@ fn main() {
     );
     let lockfile = manifest_dir.join("Cargo.lock");
     println!("cargo:rerun-if-changed={}", lockfile.display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        manifest_dir.join("src/router").display()
+    );
 
     track_git_metadata(&manifest_dir);
 
@@ -34,6 +38,7 @@ fn main() {
         "RSSUST_DIRECT_DEPENDENCIES",
         &direct_dependencies(&lockfile),
     );
+    emit("RSSUST_ROUTER_ORIGINS", &router_origins(&manifest_dir));
 }
 
 fn emit(name: &str, value: &str) {
@@ -100,6 +105,49 @@ fn track_git_metadata(manifest_dir: &Path) {
             git_dir.join("packed-refs").display()
         );
     }
+}
+
+fn router_origins(manifest_dir: &Path) -> String {
+    // 只收集开发者显式标记的 cookie 域名，避免把所有上游 URL 都纳入导出范围。
+    // 标记格式（写在路由源码中）：// rssust-cookie-origin: https://example.com
+    let router_dir = manifest_dir.join("src/router");
+    let Ok(entries) = fs::read_dir(&router_dir) else {
+        println!("cargo:warning=Could not read src/router for cookie origin injection");
+        return String::new();
+    };
+    let mut origins = BTreeSet::new();
+    let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    files.sort();
+    for path in files {
+        if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        println!("cargo:rerun-if-changed={}", path.display());
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        for line in text.lines() {
+            let Some(rest) = line
+                .trim()
+                .strip_prefix("//")
+                .map(str::trim)
+                .and_then(|s| s.strip_prefix("rssust-cookie-origin:"))
+            else {
+                continue;
+            };
+            let origin = rest.trim();
+            if origin.starts_with("https://") || origin.starts_with("http://") {
+                origins.insert(origin.to_string());
+            } else {
+                println!(
+                    "cargo:warning=Invalid rssust-cookie-origin marker in {}: {}",
+                    path.display(),
+                    origin
+                );
+            }
+        }
+    }
+    origins.into_iter().collect::<Vec<_>>().join(",")
 }
 
 fn direct_dependencies(lockfile: &Path) -> String {

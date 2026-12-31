@@ -21,7 +21,10 @@ disabled = []
 rate_limit = { "/scientificamerican_news" = 5, "/defenseone_news" = 1 }
 
 [cookie]
-origins = ["https://bilibili.com"]
+# origins = []       # 可选补充；默认自动推导导出域名
+include = []
+exclude = []
+ignore_expired = true
 ```
 
 ## Fields / 字段说明
@@ -35,7 +38,10 @@ origins = ["https://bilibili.com"]
 | `server.unix_socket` | `string` | 未设置（关闭） | 额外的 AF_UNIX 监听地址，如 `"/run/rssust.sock"`；TCP 监听保持不变。socket 权限固定为 `0660`，启动时自动清理同名遗留 socket，退出（Ctrl-C）时删除。留空或不设置则仅监听 TCP。Optional AF_UNIX listen path (e.g. `"/run/rssust.sock"`); TCP listening stays enabled. Socket mode is `0660`; a stale socket at the same path is cleaned on startup and the file is removed on Ctrl-C. Omit or leave empty to listen on TCP only. |
 | `routes.disabled` | `string[]` | `[]` | 需要禁用的路由列表，**带前导斜杠**（如 `"/zhihu_hot"`），漏掉斜杠不生效。List of routes to disable, with the leading slash (e.g. `"/zhihu_hot"`); entries without it have no effect. |
 | `routes.rate_limit` | `table` | `{}` | 路由名到缓存间隔（秒）的映射。配置后该路由的上游响应会被缓存；间隔内的重复请求直接复用缓存、不再请求上游；若解析报错则自动清理缓存。Map of route name to cache interval (seconds); caches upstream responses and avoids re-fetching within the interval, auto-cleared on parse errors. |
-| `cookie.origins` | `string[]` | `["https://bilibili.com"]` | `rssust cookie <browser>` 导出 cookies 的网址列表。List of URLs whose cookies are exported by `rssust cookie <browser>`. |
+| `cookie.origins` | `string[]` | 自动推导 | 可选补充：`rssust cookie <browser>` 额外导出 cookies 的网址列表；默认从运行时请求/路由源码中的 `rssust-cookie-origin` 标记/已有 `cookies.json` 自动推导（不全量导出所有上游）。Optional extra export URLs; by default origins are derived from observed requests, build-time `rssust-cookie-origin` markers, and existing `cookies.json` (not all upstreams). |
+| `cookie.include` | `string[]` | `[]` | Cookie 筛选白名单：仅保留 `name` 或 `domain` 命中任意子串的 Cookie；为空表示不限。Allowlist substrings matched against cookie `name`/`domain`; empty means no restriction. |
+| `cookie.exclude` | `string[]` | `[]` | Cookie 筛选黑名单：丢弃 `name` 或 `domain` 命中任意子串的 Cookie。Denylist substrings matched against cookie `name`/`domain`. |
+| `cookie.ignore_expired` | `bool` | `true` | 是否跳过 `expirationDate` 已过期的 Cookie。Whether to skip cookies whose `expirationDate` is in the past. |
 
 ## Examples / 示例
 
@@ -78,7 +84,7 @@ Safe fields can be reloaded without restarting the server:
 - `routes.rate_limit`
 - `server.timeout`
 - `server.status_route`
-- `cookie.origins`
+- `cookie.origins` / `cookie.include` / `cookie.exclude` / `cookie.ignore_expired`
 
 Requires restart:
 
@@ -100,7 +106,7 @@ kill -HUP <pid>
 kill -USR1 <pid>
 ```
 
-以下字段可在服务运行中重载（无需重启）：`routes.disabled`、`routes.rate_limit`、`server.timeout`、`server.status_route`、`cookie.origins`。  
+以下字段可在服务运行中重载（无需重启）：`routes.disabled`、`routes.rate_limit`、`server.timeout`、`server.status_route`、`cookie.origins`、`cookie.include`、`cookie.exclude`、`cookie.ignore_expired`。  
 需要重启才生效：`server.port`、`server.unix_socket`、`server.max_concurrent`。可用 `rssust reload_config`（或 Unix `SIGHUP`）重载配置，用 `rssust clear_cache`（或 Unix `SIGUSR1`）清空上游响应缓存。
 
 ## Logging / 日志

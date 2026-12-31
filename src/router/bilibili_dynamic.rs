@@ -1,3 +1,4 @@
+// rssust-cookie-origin: https://bilibili.com
 use crate::easyuser::*;
 use anyhow::{Error, Result, anyhow};
 use rss::*;
@@ -368,10 +369,6 @@ fn get_url(item: &Value, use_avid: bool) -> Option<UrlResult> {
     Some(UrlResult { url, text })
 }
 
-fn build_cookie_header() -> Result<Option<String>> {
-    load_cookie_header(Some("bilibili.com"))
-}
-
 pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
     let uid = para
         .get("uid")
@@ -397,12 +394,12 @@ pub async fn get(para: HashMap<String, String>) -> Result<String, Error> {
         )
     };
 
-    let cookie_header = build_cookie_header().ok().flatten();
     let referer = format!("https://space.bilibili.com/{}/", uid);
     let ua = UA_CHROME;
+    let cookie = cookie_header_for_url(&api_url);
     let mut headers: Vec<(&str, &str)> = vec![("Referer", &referer), ("User-Agent", ua)];
-    if let Some(cookie) = &cookie_header {
-        headers.push(("Cookie", cookie));
+    if let Some(c) = &cookie {
+        headers.push(("Cookie", c));
     }
 
     let response = fetch_reqwest_get_with_headers(&api_url, &headers).await?;
