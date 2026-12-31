@@ -108,6 +108,7 @@ routes! {
     ("/douban_book_rank", douban_book_rank),
     ("/douban_event_hot", douban_event_hot),
     ("/douban_movie_classification", douban_movie_classification),
+    ("/douban_movie_weekly", douban_movie_weekly),
     ("/douyin_hot", douyin_hot),
     ("/eastday_24", eastday_24),
     ("/eastmoney_kuaixun", eastmoney_kuaixun),

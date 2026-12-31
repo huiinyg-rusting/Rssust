@@ -63,6 +63,7 @@
 - [douban_book_rank](douban_book_rank.md)
 - [douban_event_hot](douban_event_hot.md)
 - [douban_movie_classification](douban_movie_classification.md)
+- [douban_movie_weekly](douban_movie_weekly.md)
 - [douyin_hot](douyin_hot.md)
 - [eastday_24](eastday_24.md)
 - [eastmoney_kuaixun](eastmoney_kuaixun.md)

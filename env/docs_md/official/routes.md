@@ -116,6 +116,8 @@
     豆瓣同城热门活动
 - [douban_movie_classification](../douban_movie_classification.md)
     豆瓣电影分类
+- [douban_movie_weekly](../douban_movie_weekly.md)
+    豆瓣口碑榜（一周口碑电影、华语口碑剧集、国内口碑综艺），无官方 RSS，适合按周追踪高分影剧综
 
 #### EEO (经济观察报)
 - [eeo_kuaixun](../eeo_kuaixun.md)

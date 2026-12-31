@@ -47,6 +47,7 @@ pub mod douban_book_latest;
 pub mod douban_book_rank;
 pub mod douban_event_hot;
 pub mod douban_movie_classification;
+pub mod douban_movie_weekly;
 pub mod douyin_hot;
 pub mod eastday_24;
 pub mod eastmoney_kuaixun;
