@@ -181,6 +181,7 @@ routes! {
     ("/smithsonianmag_news", smithsonianmag_news),
     ("/solidot", solidot),
     ("/spacexsi_news", spacexsi_news),
+    ("/sspai_hot", sspai_hot),
     ("/stcn_article_list", stcn_article_list),
     ("/stcn_kx", stcn_kx),
     ("/stcn_rank", stcn_rank),

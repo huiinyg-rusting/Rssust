@@ -355,6 +355,10 @@
 - [spacexsi_news](../spacexsi_news.md)
     SpaceX Super Intelligence（x.ai/news 现 308 跳转至此）官方新闻列表，服务端渲染提供标题与日期，无官方 RSS
 
+#### Sspai
+- [sspai_hot](../sspai_hot.md)
+    少数派热文榜与标签最新文章；官方 `sspai.com/feed` 仅提供最新 10 篇文章，热文榜与标签维度无官方 RSS
+
 #### TMTpost (钛媒体)
 - [tmtpost_new](../tmtpost_new.md)
     钛媒体最新文章

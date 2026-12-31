@@ -136,6 +136,7 @@
 - [smithsonianmag_news](smithsonianmag_news.md)
 - [solidot](solidot.md)
 - [spacexsi_news](spacexsi_news.md)
+- [sspai_hot](sspai_hot.md)
 - [stcn_article_list](stcn_article_list.md)
 - [stcn_kx](stcn_kx.md)
 - [stcn_rank](stcn_rank.md)
